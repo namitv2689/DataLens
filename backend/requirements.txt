@@ -1,0 +1,4 @@
+fastapi[standard]>=0.169,<1
+pandas>=3.1,<4
+openpyxl>=3.1,<4
+pytest>=9,<10
