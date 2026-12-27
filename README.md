@@ -2,7 +2,7 @@
 
 An interactive data analytics platform: upload a CSV or Excel file and turn it into clean data, charts and reports.
 
-**Status:** Phase 1 (foundation). The app runs, and the frontend, backend and database are connected. File upload arrives in Phase 3.
+**Status:** Phase 2 (page structure). Every screen is in place in the black and silver design. Screens say "No data yet" until a ledger can be uploaded, which arrives in Phase 3.
 
 | Folder | What it is |
 | --- | --- |
@@ -47,9 +47,29 @@ The app needs two Command Prompt windows, and both stay open while you use it.
 1. `cd %USERPROFILE%\datalens\frontend`
 2. `npm run dev`
 
-Open http://localhost:5173. You should see "DataLens is running". Press Ctrl+C in each window to stop.
+Open http://localhost:5173. You should see the welcome page. To check that the backend and database are connected, open **System check** at the bottom of any page. Press Ctrl+C in each window to stop.
 
 These paths assume you downloaded the code into your user folder, which is where Command Prompt opens.
+
+### Get the latest version
+
+Stop the frontend with Ctrl+C, then in the `datalens` folder:
+
+1. `git pull`
+2. `cd frontend`
+3. `npm install`
+4. `npm run dev`
+
+## Where things are
+
+| To change | Open |
+| --- | --- |
+| A colour, font or corner, everywhere at once | `frontend/src/styles/theme.css` |
+| The shape or spacing of a part | `frontend/src/styles/site.css` |
+| One screen | its file in `frontend/src/screens/` |
+| A part used on several screens, such as the calendar | its file in `frontend/src/parts/` |
+| The menu and web addresses | `frontend/src/screens.js` and `frontend/src/App.jsx` |
+| How numbers and periods are written | `frontend/src/lib/` |
 
 ## Run it on Mac or Linux
 
@@ -58,6 +78,6 @@ Use `python3` instead of `py`, `.venv/bin/python` instead of `.venv\Scripts\pyth
 ## Checks
 
 - Backend tests, from `backend`: `.venv\Scripts\python -m pytest`
-- Frontend checks, from `frontend`: `npm run lint` and `npm run build`
+- Frontend checks, from `frontend`: `npm test`, `npm run lint` and `npm run build`
 
 The database is the file `backend/datalens.db`. It is created on first start and is not uploaded to GitHub.
