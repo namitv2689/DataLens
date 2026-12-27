@@ -1,0 +1,240 @@
+import io
+
+import openpyxl
+import pytest
+from fastapi.testclient import TestClient
+
+import column_types
+import dates
+import matching
+from amounts import clean_amount
+from main import app
+
+LEDGER = """Entry,Posting date,Segment,Region,Account,Amount
+E1,27-12-2026,Retail,North,Sales,"₹12,50,000"
+E2,28-12-2026,Retail,South,Salaries,"(5,000)"
+E3,29-12-2026,Online,,Rent,not known
+"""
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATALENS_DB", str(tmp_path / "test.db"))
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def date_reader(monkeypatch):
+    """Stands in for read_date, whether or not it is written yet."""
+
+    def read(text):
+        day, month, year = text.split("-")
+        return f"{year}-{month}-{day}"
+
+    monkeypatch.setattr(matching, "read_date", read)
+
+
+@pytest.fixture
+def no_date_reader(monkeypatch):
+    def read(text):
+        raise NotImplementedError
+
+    monkeypatch.setattr(matching, "read_date", read)
+
+
+def upload(client, content, name="ledger.csv"):
+    if isinstance(content, str):
+        content = content.encode()
+    return client.post("/api/files", files={"file": (name, content)})
+
+
+def workbook(**sheets):
+    book = openpyxl.Workbook()
+    book.remove(book.active)
+    for title, rows in sheets.items():
+        sheet = book.create_sheet(title)
+        for row in rows:
+            sheet.append(row)
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def rows_of(client, file, **params):
+    return client.get(f"/api/files/{file['id']}/rows", params=params).json()
+
+
+def names(file):
+    return [column["name"] for column in file["columns"]]
+
+
+@pytest.mark.parametrize(
+    "text, number",
+    [
+        ("₹12,50,000", 1250000),
+        ("₹ 1,234.56", 1234.56),
+        ("₹ (1,234.56)", -1234.56),
+        (" 4,500.50 ", 4500.5),
+        ("", None),
+        ("abc", None),
+    ],
+)
+def test_clean_amount(text, number):
+    assert clean_amount(text) == number
+
+
+@pytest.mark.parametrize("word", ["nan", "inf", "Infinity"])
+def test_words_python_takes_for_numbers_are_not_amounts(word):
+    assert matching.to_amount(word) is None
+
+
+def test_upload_match_preview_and_restart(client, date_reader):
+    file = upload(client, LEDGER).json()
+    assert file["row_count"] == 3
+    assert file["suggested"] == {"date": 1, "segment": 2, "region": 3, "account": 4, "amount": 5}
+
+    file = client.put(f"/api/files/{file['id']}/matches", json=file["suggested"]).json()
+    assert file["dates_read"]
+    assert [c["issues"] for c in file["columns"]] == [0, 0, 0, 1, 0, 1]
+
+    with TestClient(app) as restarted:
+        assert restarted.get("/api/files").json()[0]["is_current"]
+        rows = rows_of(restarted, file)["rows"]
+    assert [r["amount"] for r in rows] == [1250000, -5000, None]
+    assert rows[0]["date"] == "2026-12-27"
+    assert rows[0]["cells"][5] == "₹12,50,000"
+    assert rows[2]["problems"] == [3, 5]
+
+
+def test_works_before_read_date_is_written(client, no_date_reader):
+    file = upload(client, LEDGER).json()
+    file = client.put(f"/api/files/{file['id']}/matches", json=file["suggested"]).json()
+    assert not file["dates_read"]
+    assert file["columns"][1]["issues"] == 0
+    first = rows_of(client, file)["rows"][0]
+    assert (first["date"], first["cells"][1], first["amount"]) == (None, "27-12-2026", 1250000)
+
+
+def test_excel_dates_need_no_read_date(client, no_date_reader):
+    from datetime import datetime
+
+    content = workbook(Data=[["Date", "Account", "Amount"], [datetime(2026, 12, 27), "Sales", 5000.5]])
+    file = upload(client, content, "ledger.xlsx").json()
+    file = client.put(f"/api/files/{file['id']}/matches", json=file["suggested"]).json()
+    assert file["dates_read"]
+    row = rows_of(client, file)["rows"][0]
+    assert (row["date"], row["amount"]) == ("2026-12-27", 5000.5)
+
+
+def test_kinds_once_guess_kind_is_written(client, monkeypatch):
+    assert matching.kind_of(["a"]) in (None, "text")  # works either way
+    monkeypatch.setattr(matching, "guess_kind", lambda values: "text")
+    assert matching.kind_of(["North", "South", "North", "South"]) == "category"
+    assert matching.kind_of(["one", "two", "three"]) == "text"
+    assert column_types.read_date is dates.read_date
+
+
+def test_a_column_is_suggested_by_its_kind_when_its_name_says_nothing():
+    assert matching.suggest(["When", "Account no", "Rs"], ["date", "amount", "text"]) == {
+        "date": 0,
+        "amount": 1,
+    }
+
+
+def test_title_rows_blank_rows_and_repeated_names(client):
+    file = upload(client, "Ledger of A Ltd,,,\n\nDate,Amount,Amount,\n\n1-4-2026,5,6,extra\n").json()
+    assert file["header_row"] == 3
+    assert names(file) == ["Date", "Amount", "Amount (2)", "Column 4"]
+    assert rows_of(client, file)["rows"][0]["row_number"] == 5
+
+
+def test_a_file_without_a_header_keeps_its_first_row(client):
+    file = upload(client, "1-4-2026,Sales,500\n2-4-2026,Rent,300\n").json()
+    assert (file["header_row"], file["row_count"]) == (None, 2)
+    assert names(file) == ["Column 1", "Column 2", "Column 3"]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "Date;Account;Amount\n1-4-2026;Café;1,5\n".encode("cp1252"),
+        "Date\tAccount\tAmount\n1-4-2026\tCafé\t1,5\n".encode("utf-16"),
+        "Date|Account|Amount\r\n1-4-2026|Café|1,5\r\n".encode("utf-8-sig"),
+    ],
+)
+def test_other_separators_and_encodings(client, content):
+    file = upload(client, content).json()
+    assert names(file) == ["Date", "Account", "Amount"]
+    assert rows_of(client, file)["rows"][0]["cells"] == ["1-4-2026", "Café", "1,5"]
+
+
+def test_choosing_a_sheet(client):
+    table = [["Date", "Account", "Amount"], ["1-4-2026", "Sales", 5]]
+    content = workbook(Notes=[["Hello"], ["There"]], Empty=[], Ledger=table)
+    file = upload(client, content, "Book.XLSX").json()
+    assert (file["sheets"], file["sheet"], file["row_count"]) == (["Notes", "Ledger"], None, 0)
+    url = f"/api/files/{file['id']}/sheet"
+    assert client.put(url, json={"sheet": "Empty"}).status_code == 422
+    file = client.put(url, json={"sheet": "Ledger"}).json()
+    assert (file["sheet"], file["row_count"]) == ("Ledger", 1)
+
+
+@pytest.mark.parametrize(
+    "name, content, message",
+    [
+        ("ledger.pdf", b"x", "can’t be used"),
+        ("ledger.csv", b"", "is empty"),
+        ("ledger.csv", b"\n\n , \n", "No records"),
+        ("ledger.csv", b"Date,Amount\n", "No records"),
+        ("ledger.csv", b"PK\x00\x01\x00", "isn’t a CSV"),
+        ("ledger.csv", b"x" * (10 * 1024 * 1024 + 1), "larger than 10 MB"),
+        ("ledger.xlsx", b"not excel", "can’t be opened"),
+        ("ledger.xlsx", workbook(Empty=[]), "no records"),
+        ("ledger.csv", ("a," * 300).encode(), "columns"),
+    ],
+)
+def test_files_that_cannot_be_used(client, name, content, message):
+    response = upload(client, content, name)
+    assert response.status_code == 422
+    assert message in response.json()["detail"]
+    assert client.get("/api/files").json() == []
+
+
+def test_matches_are_checked(client):
+    file = upload(client, LEDGER).json()
+    url = f"/api/files/{file['id']}/matches"
+    for wrong in ({"date": 1, "account": 4}, {"date": 1, "account": 1, "amount": 5}, {"date": 1, "account": 4, "amount": 9}):
+        assert client.put(url, json=wrong).status_code == 422
+
+
+def test_search_sort_and_pages(client):
+    lines = "".join(f"1-4-2026,Item {i},{i}\n" for i in range(1, 121))
+    file = upload(client, "Date,Account,Amount\n" + lines + '2-4-2026,Big,"₹12,50,000"\n2-4-2026,None,\n').json()
+
+    def amounts(**params):
+        return [row["cells"][2] for row in rows_of(client, file, **params)["rows"]]
+
+    assert rows_of(client, file)["pages"] == 3
+    assert amounts(sort=2)[:3] == ["1", "2", "3"]
+    assert amounts(sort=2, descending=True)[:2] == ["₹12,50,000", "120"]
+    assert amounts(sort=2, descending=True, page=3)[-1] == ""
+    assert amounts(search="1250000") == amounts(search="₹12,50,000") == ["₹12,50,000"]
+    assert rows_of(client, file, search="item 12")["total"] == 2
+    assert rows_of(client, file, page=99)["page"] == 3
+
+
+def test_switching_and_deleting(client, tmp_path):
+    first = upload(client, LEDGER, "first.csv").json()
+    second = upload(client, LEDGER, "second.csv").json()
+    kept = tmp_path / "uploads" / f"{first['id']}.csv"
+    assert kept.read_bytes() == LEDGER.encode()
+
+    client.put(f"/api/files/{first['id']}/current")
+    assert [f["is_current"] for f in client.get("/api/files").json()] == [False, True]
+
+    assert client.delete(f"/api/files/{first['id']}").status_code == 204
+    assert not kept.exists()
+    files = client.get("/api/files").json()
+    assert [(f["id"], f["is_current"]) for f in files] == [(second["id"], True)]
+    assert client.get(f"/api/files/{first['id']}").status_code == 404

@@ -2,7 +2,7 @@
 
 An interactive data analytics platform: upload a CSV or Excel file and turn it into clean data, charts and reports.
 
-**Status:** Phase 2 (page structure). Every screen is in place in the black and silver design. Screens say "No data yet" until a ledger can be uploaded, which arrives in Phase 3.
+**Status:** Phase 3 (bring data in). On **Data import** you can upload a CSV or Excel ledger, match its columns and look through its records. The other screens stay empty until the data is cleaned and calculated.
 
 | Folder | What it is |
 | --- | --- |
@@ -53,12 +53,9 @@ These paths assume you downloaded the code into your user folder, which is where
 
 ### Get the latest version
 
-Stop the frontend with Ctrl+C, then in the `datalens` folder:
+Stop both windows with Ctrl+C. In the `datalens` folder, run `git pull`. Then start both windows again as above.
 
-1. `git pull`
-2. `cd frontend`
-3. `npm install`
-4. `npm run dev`
+If the app then says that something is missing, install again: step 5 above for the backend, step 7 for the frontend.
 
 ## Where things are
 
@@ -70,6 +67,13 @@ Stop the frontend with Ctrl+C, then in the `datalens` folder:
 | A part used on several screens, such as the calendar | its file in `frontend/src/parts/` |
 | The menu and web addresses | `frontend/src/screens.js` and `frontend/src/App.jsx` |
 | How numbers and periods are written | `frontend/src/lib/` |
+| How an amount such as ₹12,50,000 is read | `backend/amounts.py` |
+| How a date such as 27-12-2026 is read | `backend/dates.py` (to be written) |
+| How a column's type is guessed | `backend/column_types.py` (to be written) |
+| How a file is opened and its header found | `backend/reader.py` |
+| How files and records are saved | `backend/ledgers.py` and `backend/database.py` |
+
+`samples/` has two made-up ledgers to try: a tidy CSV file, and a messy Excel file with two sheets.
 
 ## Run it on Mac or Linux
 
@@ -80,4 +84,4 @@ Use `python3` instead of `py`, `.venv/bin/python` instead of `.venv\Scripts\pyth
 - Backend tests, from `backend`: `.venv\Scripts\python -m pytest`
 - Frontend checks, from `frontend`: `npm test`, `npm run lint` and `npm run build`
 
-The database is the file `backend/datalens.db`. It is created on first start and is not uploaded to GitHub.
+The database is the file `backend/datalens.db`, and the original ledgers are kept in `backend/uploads/`. Both are created when needed and are not uploaded to GitHub.

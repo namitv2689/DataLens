@@ -31,6 +31,43 @@ def create_tables():
             )
             """
         )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                sheets TEXT NOT NULL,                 -- a JSON list, empty for a CSV file
+                sheet TEXT,                           -- the chosen sheet
+                header_row INTEGER,
+                columns TEXT NOT NULL DEFAULT '[]',   -- a JSON list of names
+                row_count INTEGER NOT NULL DEFAULT 0,
+                matches TEXT,                         -- JSON, such as {"date": 0, "amount": 4}
+                dates_read INTEGER NOT NULL DEFAULT 0,
+                is_current INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        # "cells" holds the row exactly as it is in the file. The named columns hold what
+        # DataLens read from it, once the person has matched the columns.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ledger_rows (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id INTEGER NOT NULL REFERENCES files (id),
+                row_number INTEGER NOT NULL,
+                cells TEXT NOT NULL,
+                date TEXT,
+                account TEXT,
+                amount REAL,
+                segment TEXT,
+                region TEXT,
+                problems TEXT NOT NULL DEFAULT '[]'   -- a JSON list of column positions
+            )
+            """
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS rows_of_file ON ledger_rows (file_id)")
 
 
 def add_test_record(note):
