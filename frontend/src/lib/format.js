@@ -16,6 +16,15 @@ function write(value, decimals, before = '', after = '') {
 /** 1250000 becomes ₹12,50,000 */
 export const rupees = (value) => write(value, 0, '₹')
 
+/** For single records: 4500.5 becomes ₹4,500.50, and whole rupees stay ₹12,50,000 */
+export const exactRupees = (value) => write(value, Number.isInteger(value) ? 0 : 2, '₹')
+
+/** 190000 becomes 1,90,000 */
+export const count = (value) => write(value, 0)
+
+/** '2026-12-27' becomes 27-12-2026 */
+export const shortDate = (iso) => iso.split('-').reverse().join('-')
+
 /** 1250000 becomes 12.5, for charts and tables headed "₹ lakh" */
 export const lakh = (value) => write(missing(value) ? value : value / 100000, 1)
 

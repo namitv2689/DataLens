@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { lakh, percent, rupees } from './format.js'
+import { count, exactRupees, lakh, percent, rupees, shortDate } from './format.js'
 
 test('rupees use Indian grouping', () => {
   assert.equal(rupees(1250000), '₹12,50,000')
@@ -25,4 +25,11 @@ test('a missing figure is never turned into a number', () => {
     assert.equal(lakh(value), null)
     assert.equal(percent(value), null)
   }
+})
+
+test('single records keep their paise, and dates are written day first', () => {
+  assert.equal(exactRupees(1250000), '₹12,50,000')
+  assert.equal(exactRupees(-4500.5), '−₹4,500.50')
+  assert.equal(count(190000), '1,90,000')
+  assert.equal(shortDate('2026-12-27'), '27-12-2026')
 })
