@@ -1,0 +1,41 @@
+/* The DataLens look. Change a colour, font or corner here and the whole site follows. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces, darkest first */
+  --page: #000;
+  --shell: #0a0b0c;
+  --panel-top: #141518;
+  --panel-bottom: #0c0d0f;
+  --field: #1c1e22;
+  --hover: #ffffff12;
+
+  /* Text */
+  --ink: #f4f5f7;
+  --text: #d5d8dd;
+  --muted: #a3a7b0;
+
+  /* Lines */
+  --rule: #ffffff1c;
+  --edge: #ffffff2e;
+  --edge-strong: #fff;
+
+  /* Silver */
+  --silver: #e9ebef;
+  --on-silver: #0b0c0e;
+  --silver-text: linear-gradient(100deg, #5d6067 4%, #fff 38%, #fff 58%, #55585f 96%);
+  --silver-text-left: linear-gradient(100deg, #fff 30%, #8b8f98 100%);
+  --glow: inset 0 0 18px #ffffff4d, 0 0 0 #fff0;
+  --glow-strong: inset 0 0 26px #ffffff80, 0 0 40px #ffffff30;
+
+  /* Signals */
+  --accent: #a9c8ff;
+  --positive: #7fd6ae;
+  --negative: #ff8d7a;
+
+  --font: 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;
+
+  --round-shell: 28px;
+  --round-panel: 18px;
+  --round-field: 12px;
+}
