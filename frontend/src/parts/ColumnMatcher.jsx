@@ -9,6 +9,8 @@ export function ColumnMatcher({ file, onSaved }) {
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(false)
 
+  const changed = file.matches && FIELDS.some(({ id }) => chosen[id] !== file.matches[id])
+
   async function save() {
     setBusy(true)
     setMessage(null)
@@ -48,6 +50,11 @@ export function ColumnMatcher({ file, onSaved }) {
           </label>
         ))}
       </div>
+      {changed && file.fixes > 0 && (
+        <p className="notice" role="status" style={{ marginBottom: 14 }}>
+          Changing a column removes the treatments you chose for this file on Data quality.
+        </p>
+      )}
       <div className="actions">
         <Button look="solid" disabled={busy} onClick={save}>
           {busy ? 'Reading the records…' : 'Confirm columns'}

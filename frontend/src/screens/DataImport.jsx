@@ -60,7 +60,7 @@ function SheetChoice({ file, onChosen }) {
   return (
     <Panel
       title={file.sheet ? 'Sheet' : 'Choose a sheet'}
-      note={file.sheet ? `Showing ${file.sheet}. You can switch to another sheet.` : 'This file has several sheets. Which one holds the ledger?'}
+      note={file.sheet ? `Showing ${file.sheet}. You can switch to another sheet.${file.fixes ? ' Switching removes the treatments you chose for this file on Data quality.' : ''}` : 'This file has several sheets. Which one holds the ledger?'}
     >
       <div className="actions" style={{ marginTop: 14 }}>
         {file.sheets.map((sheet) => (
@@ -211,7 +211,7 @@ export default function DataImport() {
           {file?.matches && !file.dates_read && (
             <p className="notice" style={{ marginTop: 14 }}>
               Dates are shown as they are written in the file, because read_date in backend/dates.py isn’t written yet.
-              Once it is, select Confirm columns again.
+              Once it is, select Confirm columns again. Your treatments on Data quality stay.
             </p>
           )}
           {ready ? (

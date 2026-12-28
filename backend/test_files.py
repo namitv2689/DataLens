@@ -17,32 +17,6 @@ E3,29-12-2026,Online,,Rent,not known
 """
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("DATALENS_DB", str(tmp_path / "test.db"))
-    with TestClient(app) as client:
-        yield client
-
-
-@pytest.fixture
-def date_reader(monkeypatch):
-    """Stands in for read_date, whether or not it is written yet."""
-
-    def read(text):
-        day, month, year = text.split("-")
-        return f"{year}-{month}-{day}"
-
-    monkeypatch.setattr(matching, "read_date", read)
-
-
-@pytest.fixture
-def no_date_reader(monkeypatch):
-    def read(text):
-        raise NotImplementedError
-
-    monkeypatch.setattr(matching, "read_date", read)
-
-
 def upload(client, content, name="ledger.csv"):
     if isinstance(content, str):
         content = content.encode()

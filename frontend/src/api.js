@@ -41,3 +41,12 @@ export const saveMatches = (id, matches) => send('PUT', `/files/${id}/matches`, 
 
 /** options: { page, search, sort, descending, only_problems } */
 export const getRows = (id, options) => request(`/files/${id}/rows?${new URLSearchParams(options)}`)
+
+export const getQuality = (id) => request(`/files/${id}/quality`)
+
+export const getProblemCells = (id, problem, page) => request(`/files/${id}/quality/${problem}?page=${page}`)
+
+/** fix: { problem, action, cells, value }. `cells` is null for every cell with the problem. */
+export const saveFix = (id, fix) => send('POST', `/files/${id}/fixes`, fix)
+
+export const undoFix = (id, fixId) => request(`/files/${id}/fixes/${fixId}/undo`, { method: 'PUT' })

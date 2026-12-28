@@ -9,6 +9,7 @@ from pydantic import BaseModel, StringConstraints
 
 import database
 import ledgers
+import quality
 from reader import LARGEST_FILE, FileProblem
 
 
@@ -112,3 +113,36 @@ def list_rows(
     only_problems: bool = False,
 ):
     return ledgers.rows(file_id, page, search, sort, descending, only_problems)
+
+
+class Cell(BaseModel):
+    row: int
+    field: str | None = None
+
+
+class NewFix(BaseModel):
+    problem: str
+    action: str
+    cells: list[Cell] | None = None  # None means every cell that has this problem
+    value: str | None = None  # the correct value, for the action "correct"
+
+
+@app.get("/api/files/{file_id}/quality")
+def get_quality(file_id: int):
+    return quality.overview(file_id)
+
+
+@app.get("/api/files/{file_id}/quality/{problem}")
+def list_problem_cells(file_id: int, problem: str, page: int = 1):
+    return quality.cells_with(file_id, problem, page)
+
+
+@app.post("/api/files/{file_id}/fixes", status_code=201)
+def add_fix(file_id: int, fix: NewFix):
+    cells = None if fix.cells is None else [(cell.row, cell.field) for cell in fix.cells]
+    return quality.fix(file_id, fix.problem, fix.action, cells, fix.value)
+
+
+@app.put("/api/files/{file_id}/fixes/{fix_id}/undo")
+def undo_fix(file_id: int, fix_id: int):
+    return quality.undo(file_id, fix_id)
