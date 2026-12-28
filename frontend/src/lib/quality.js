@@ -87,7 +87,7 @@ export function cellNote(cell) {
     const differs = cell.differs.length ? `, but ${cell.differs.join(' and ')} differs` : ''
     return `Same as row ${count(cell.repeats)}${differs}`
   }
-  if (cell.format) return `Written ${cell.format}`
+  if (cell.format) return cell.format
   if (cell.usual !== undefined) return `Usually about ${exactRupees(cell.usual)}`
   return cell.texts[cell.field] ? 'Can’t be read' : 'Missing'
 }
