@@ -68,6 +68,32 @@ def create_tables():
             """
         )
         db.execute("CREATE INDEX IF NOT EXISTS rows_of_file ON ledger_rows (file_id)")
+        # Each decision on the Data quality screen, and every cell it applies to. ledger_rows
+        # is never changed by a decision, so undoing one only fills in "undone_at".
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS fixes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id INTEGER NOT NULL REFERENCES files (id),
+                problem TEXT NOT NULL,                -- such as "missing"
+                action TEXT NOT NULL,                 -- "correct", "convert", "leave_out" or "keep"
+                made_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+                undone_at TEXT
+            )
+            """
+        )
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS fixed_cells (
+                fix_id INTEGER NOT NULL REFERENCES fixes (id),
+                row_id INTEGER NOT NULL REFERENCES ledger_rows (id),
+                field TEXT,                           -- NULL when the fix is about the whole row
+                old_value TEXT,
+                new_value TEXT
+            )
+            """
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS cells_of_fix ON fixed_cells (fix_id)")
 
 
 def add_test_record(note):

@@ -29,7 +29,7 @@ def _original(file):
     return _folder() / f"{file['id']}{Path(file['name']).suffix.lower()}"
 
 
-def _find(db, file_id):
+def find(db, file_id):
     file = db.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
     if file is None:
         raise NotFound
@@ -40,8 +40,16 @@ def _make_current(db, file_id):
     db.execute("UPDATE files SET is_current = (id = ?)", (file_id,))
 
 
+def _forget_fixes(db, file_id):
+    db.execute(
+        "DELETE FROM fixed_cells WHERE fix_id IN (SELECT id FROM fixes WHERE file_id = ?)", (file_id,)
+    )
+    db.execute("DELETE FROM fixes WHERE file_id = ?", (file_id,))
+
+
 def _store_table(db, file_id, sheet, table):
     names, rows, header_row = table
+    _forget_fixes(db, file_id)
     db.execute("DELETE FROM ledger_rows WHERE file_id = ?", (file_id,))
     db.executemany(
         "INSERT INTO ledger_rows (file_id, row_number, cells) VALUES (?, ?, ?)",
@@ -82,12 +90,12 @@ def add(name, content):
 
 def choose_sheet(file_id, sheet):
     with connect() as db:
-        file = _find(db, file_id)
+        file = find(db, file_id)
     if sheet not in json.loads(file["sheets"]):
         raise FileProblem("That sheet isn’t in this file.")
     table = reader.read_table(file["name"], _original(file).read_bytes(), sheet)
     with connect() as db:
-        _find(db, file_id)
+        find(db, file_id)
         _store_table(db, file_id, sheet, table)
     return get(file_id)
 
@@ -110,7 +118,10 @@ def list_all():
 def get(file_id):
     """Everything about one file except its rows."""
     with connect() as db:
-        file = _find(db, file_id)
+        file = find(db, file_id)
+        fixes = db.execute(
+            "SELECT COUNT(*) FROM fixes WHERE file_id = ? AND undone_at IS NULL", (file_id,)
+        ).fetchone()[0]
         names = json.loads(file["columns"])
         filled = [0] * len(names)
         sample = []
@@ -155,6 +166,7 @@ def get(file_id):
         "matches": matches,
         "suggested": matching.suggest(names, kinds),
         "dates_read": bool(file["dates_read"]),
+        "fixes": fixes,
     }
 
 
@@ -169,9 +181,12 @@ def match(file_id, matches):
 
     dates_ready = matching.dates_are_ready()
     with connect() as db:
-        file = _find(db, file_id)
+        file = find(db, file_id)
         if not all(0 <= i < len(json.loads(file["columns"])) for i in matches.values()):
             raise FileProblem("That column isn’t in this file.")
+        # A fix belongs to a field, so it means nothing once the field is another column.
+        if file["matches"] and json.loads(file["matches"]) != matches:
+            _forget_fixes(db, file_id)
         updates = []
         unread_dates = 0
         for row in db.execute("SELECT id, cells FROM ledger_rows WHERE file_id = ?", (file_id,)):
@@ -199,13 +214,14 @@ def match(file_id, matches):
 
 def open_file(file_id):
     with connect() as db:
-        _find(db, file_id)
+        find(db, file_id)
         _make_current(db, file_id)
 
 
 def delete(file_id):
     with connect() as db:
-        file = _find(db, file_id)
+        file = find(db, file_id)
+        _forget_fixes(db, file_id)
         db.execute("DELETE FROM ledger_rows WHERE file_id = ?", (file_id,))
         db.execute("DELETE FROM files WHERE id = ?", (file_id,))
         if file["is_current"]:
@@ -229,7 +245,7 @@ def _contains(cells, iso_date, words):
 def rows(file_id, page=1, search="", sort=None, descending=False, only_problems=False):
     """One page of rows, after searching and sorting."""
     with connect() as db:
-        file = _find(db, file_id)
+        file = find(db, file_id)
         db.create_function("contains", 3, _contains, deterministic=True)
         db.create_function("as_number", 1, matching.to_amount, deterministic=True)
 

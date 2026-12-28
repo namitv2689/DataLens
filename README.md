@@ -2,7 +2,7 @@
 
 An interactive data analytics platform: upload a CSV or Excel file and turn it into clean data, charts and reports.
 
-**Status:** Phase 3 (bring data in). On **Data import** you can upload a CSV or Excel ledger, match its columns and look through its records. The other screens stay empty until the data is cleaned and calculated.
+**Status:** Phase 4 (clean the data). On **Data import** you can upload a CSV or Excel ledger, match its columns and look through its records. **Data quality** then finds problems in it, and you choose how to treat each one. Every choice is recorded and can be undone. The other screens stay empty until the figures are calculated.
 
 | Folder | What it is |
 | --- | --- |
@@ -70,6 +70,8 @@ If the app then says that something is missing, install again: step 5 above for 
 | How an amount such as ₹12,50,000 is read | `backend/amounts.py` |
 | How a date such as 27-12-2026 is read | `backend/dates.py` (to be written) |
 | How a column's type is guessed | `backend/column_types.py` (to be written) |
+| How missing values, duplicates and unusual amounts are found | `backend/data_checks.py` |
+| How problems are treated, recorded and undone | `backend/quality.py` |
 | How a file is opened and its header found | `backend/reader.py` |
 | How files and records are saved | `backend/ledgers.py` and `backend/database.py` |
 

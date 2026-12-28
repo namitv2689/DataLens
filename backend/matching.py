@@ -36,9 +36,9 @@ def dates_are_ready():
 
 def to_date(text):
     """The date as '2026-12-27', or None. Excel's own dates already arrive in that form."""
-    iso = re.fullmatch(r"(\d{4}-\d\d-\d\d)( \d\d:\d\d:\d\d)?", text)
+    iso = re.fullmatch(r"(\d{4})([-/])(\d\d)\2(\d\d)( \d\d:\d\d:\d\d)?", text)
     try:
-        found = iso[1] if iso else read_date(text)
+        found = f"{iso[1]}-{iso[3]}-{iso[4]}" if iso else read_date(text)
         return date.fromisoformat(found).isoformat() if found else None
     except (NotImplementedError, ValueError, IndexError):
         return None
