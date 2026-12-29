@@ -55,7 +55,7 @@ The app needs two Command Prompt windows, and both stay open while you use it.
 1. `cd %USERPROFILE%\datalens\frontend`
 2. `npm run dev`
 
-Open http://localhost:5173 and create your account. The first account also takes over any files that were uploaded before accounts existed. To check that the backend and database are connected, open **System check** at the bottom of any page. Press Ctrl+C in each window to stop.
+Open http://localhost:5173 and press **Create an account**. The first account also takes over any files that were uploaded before accounts existed. To check that the backend and database are connected, open **System check** at the bottom of any page. Press Ctrl+C in each window to stop.
 
 To see every screen filled in, upload `samples/two-year-ledger.csv` on **Data import** and select **Confirm columns**.
 

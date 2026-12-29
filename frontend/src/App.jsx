@@ -9,6 +9,7 @@ import NotFound from './screens/NotFound.jsx'
 import Overview from './screens/Overview.jsx'
 import ProfitAndLoss from './screens/ProfitAndLoss.jsx'
 import Report from './screens/Report.jsx'
+import { SignInPage } from './screens/SignIn.jsx'
 import Statistics from './screens/Statistics.jsx'
 import SystemCheck from './screens/SystemCheck.jsx'
 import Welcome from './screens/Welcome.jsx'
@@ -26,6 +27,8 @@ const router = createBrowserRouter([
       { path: '/statistics', element: <Statistics /> },
       { path: '/report', element: <Report /> },
       { path: '/account', element: <Account /> },
+      { path: '/sign-in', element: <SignInPage key="sign-in" /> },
+      { path: '/create-account', element: <SignInPage key="create" creating /> },
       { path: '/system-check', element: <SystemCheck /> },
       { path: '*', element: <NotFound /> },
     ],

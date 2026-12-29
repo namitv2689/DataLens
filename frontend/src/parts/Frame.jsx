@@ -7,7 +7,7 @@ import SignIn from '../screens/SignIn.jsx'
 import { SharedState, queryOf } from '../state.js'
 import { ExplainPanel } from './ExplainPanel.jsx'
 
-const OPEN_TO_ALL = ['/', '/system-check']
+const OPEN_TO_ALL = ['/', '/sign-in', '/create-account', '/system-check']
 const EVERYTHING = { period: null, segment: null, region: null }
 
 /** Finds the open file, and its ledger once the columns are confirmed. */
