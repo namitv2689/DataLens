@@ -1,4 +1,5 @@
 import io
+import zipfile
 
 import openpyxl
 import pytest
@@ -228,3 +229,26 @@ def test_switching_and_deleting(client, tmp_path):
     files = client.get("/api/files").json()
     assert [(f["id"], f["is_current"]) for f in files] == [(second["id"], True)]
     assert client.get(f"/api/files/{first['id']}").status_code == 404
+
+
+@pytest.mark.parametrize("text", ["27-12-2026 14:32", "2026-12-27 14:32", "2026-12-27T14:32:00", "27 Dec 2026, 2:32 PM", "Dec 27, 2026"])
+def test_dates_with_a_time_or_the_month_first(client, text):
+    content = f'Date,Account,Amount\n"{text}",Sales,500\n"{text}",Rent,−200\n'.encode()
+    file = client.post("/api/files", files={"file": ("a.csv", content)}).json()
+    assert file["columns"][0]["kind"] == "date"
+    client.put(f"/api/files/{file['id']}/matches", json=file["suggested"])
+    rows = client.get(f"/api/files/{file['id']}/rows").json()["rows"]
+    assert [(row["date"], row["amount"]) for row in rows] == [("2026-12-27", 500), ("2026-12-27", -200)]
+
+
+def test_a_damaged_excel_file_is_explained(client):
+    book, whole, damaged = openpyxl.Workbook(), io.BytesIO(), io.BytesIO()
+    for i in range(50):
+        book.active.append(["27-12-2026", "Sales", i])
+    book.save(whole)
+    with zipfile.ZipFile(whole) as old, zipfile.ZipFile(damaged, "w") as new:
+        for name in old.namelist():
+            new.writestr(name, old.read(name)[:300] if "sheet1" in name else old.read(name))
+    for address in ("/api/files", "/api/student/statement"):
+        response = client.post(address, files={"file": ("a.xlsx", damaged.getvalue())})
+        assert response.status_code == 422 and "can’t be opened" in response.json()["detail"]

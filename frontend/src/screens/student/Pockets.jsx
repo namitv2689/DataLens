@@ -15,16 +15,18 @@ import { useShared } from '../../state.js'
 export default function Pockets() {
   const { view, run } = useShared().student
   const { living, startup, until, today } = view
-  const [need, setNeed] = useState(() => startingNeed(view))
+  // Until the slider is moved, the daily amount follows the saved one, or what the money allows.
+  const [chosen, setChosen] = useState(null)
+  const need = chosen ?? startingNeed(view)
   const [wanted, setWanted] = useState(0)
 
   // The daily amount is remembered a moment after the slider stops.
   const saved = view.settings.need
   useEffect(() => {
-    if (!living || need === saved || (saved === null && need === startingNeed(view))) return
-    const timer = setTimeout(() => run(saveStudentSettings({ need })).catch(() => {}), 500)
+    if (chosen === null || chosen === saved) return
+    const timer = setTimeout(() => run(saveStudentSettings({ need: chosen })).catch(() => {}), 500)
     return () => clearTimeout(timer)
-  }, [need, saved, living, run, view])
+  }, [chosen, saved, run])
 
   const about = startup
     ? 'Your living money and your startup money stay apart. Test moving money between them here first, and see what it does to both.'
@@ -60,7 +62,7 @@ export default function Pockets() {
         max={Math.max(400, Math.ceil((living.per_day * 2) / 50) * 50, need)}
         step={10}
         value={need}
-        onChange={(event) => setNeed(Number(event.target.value))}
+        onChange={(event) => setChosen(Number(event.target.value))}
       />
     </>
   )

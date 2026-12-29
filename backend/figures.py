@@ -287,7 +287,9 @@ def reasons(ledger, now, before):
             if "revenue" in BEHIND[figure] and "revenue" not in ledger.lines:
                 why[figure] = "The ledger has no revenue entries"
             elif figure == "roi":
-                why[figure] = "The ledger has no invested capital" if now["capital"] is None else "Can’t be calculated from these entries"
+                known = ledger.cube["line"].eq("capital").any()
+                none = "No invested capital is recorded for this choice" if known else "The ledger has no invested capital"
+                why[figure] = none if now["capital"] is None else "Can’t be calculated from these entries"
             elif figure in ("grossProfit", "grossMargin") and "goods" not in ledger.lines:
                 why[figure] = "The ledger has no cost of goods sold"
             elif figure.endswith("Margin"):

@@ -23,9 +23,15 @@ USUAL_NAMES = {
 NOT_THE_FIELD = {"id", "no", "number", "code", "type"}
 
 
+def without_time(text):
+    """"27-12-2026 14:32", "2026-12-27T14:32:00" and "27 Dec 2026, 2:32 PM" keep only their date."""
+    return re.sub(r"[T ,]+\d{1,2}:\d\d.*$", "", text)
+
+
 def to_date(text):
     """The date as '2026-12-27', or None. Excel's own dates already arrive in that form."""
-    iso = re.fullmatch(r"(\d{4})([-/])(\d\d)\2(\d\d)( \d\d:\d\d:\d\d)?", text)
+    text = without_time(text)
+    iso = re.fullmatch(r"(\d{4})([-/])(\d\d)\2(\d\d)", text)
     try:
         found = f"{iso[1]}-{iso[3]}-{iso[4]}" if iso else read_date(text)
         return date.fromisoformat(found).isoformat() if found else None
@@ -34,7 +40,7 @@ def to_date(text):
 
 
 def to_amount(text):
-    number = clean_amount(text)
+    number = clean_amount(text.replace("−", "-"))  # DataLens itself writes −₹500 with this longer sign
     # Python also accepts the words "nan" and "infinity" as numbers. A ledger can't.
     return number if number is not None and math.isfinite(number) else None
 
@@ -42,7 +48,7 @@ def to_amount(text):
 def kind_of(values):
     """"date", "amount", "category" or "text"."""
     values = [value for value in values if value]
-    kind = guess_kind(values)
+    kind = guess_kind([without_time(value) for value in values])
     if kind == "text" and len(set(values)) <= min(20, len(values) / 2):
         return "category"
     return kind

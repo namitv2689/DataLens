@@ -86,3 +86,14 @@ test('every form can show a saved entry and give it back unchanged', () => {
   assert.deepEqual(toEntry('bill', firstValues('bill', { id: 1, ...saved }, '2027-01-10')), saved)
   for (const kind of Object.keys(FORMS)) assert.ok(toEntry(kind, firstValues(kind, null, '2027-01-10')), kind)
 })
+
+test('an amount for each day is suggested until one is chosen', () => {
+  const living = { per_day: 157.4 }
+  assert.equal(startingNeed({ settings: { need: null }, living }), 150)
+  assert.equal(startingNeed({ settings: { need: 0 }, living }), 150)
+  assert.equal(startingNeed({ settings: { need: 90 }, living }), 90)
+})
+
+test('small amounts do not add an extra sale', () => {
+  assert.equal(testPrice({ price: 10, material: 9.9, delivery: 0, fixed: 300 }).toCover, 3000)
+})

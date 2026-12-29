@@ -4,6 +4,7 @@ import csv
 import io
 
 import openpyxl
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
@@ -54,9 +55,14 @@ def as_csv(scope):
     return out.getvalue().encode("utf-8-sig")  # so that Excel shows ₹ and Indian languages
 
 
+def _clean(value):
+    """Excel refuses invisible control characters, which some programs leave in their files."""
+    return ILLEGAL_CHARACTERS_RE.sub("", value) if isinstance(value, str) else value
+
+
 def _pattern(value):
     """An Excel number format with Indian commas. Excel has no single format for them."""
-    digits = len(str(int(abs(value))))
+    digits = len(str(int(abs(value) + 0.5)))
     groups = max(0, -(-(digits - 3) // 2))
     return "₹" + "##\\," * groups + "##0" if groups else "₹##0"
 
@@ -75,7 +81,7 @@ class _Sheet:
             kind = kinds[i] if i < len(kinds) else None
             if value is None and kind:
                 value, kind = MISSING, "missing"
-            cell.value = value / 100 if kind == "percent" else value
+            cell.value = value / 100 if kind == "percent" else _clean(value)
             if isinstance(value, str):
                 cell.data_type = "s"  # never a formula
                 cell.alignment = Alignment(wrap_text=not head and len(values) == 1, vertical="top")
@@ -163,7 +169,7 @@ def as_excel(scope):
     for row in _records(scope):
         sheet.at += 1
         for i, value in enumerate(row, start=1):
-            cell = sheet.sheet.cell(sheet.at, i, value)
+            cell = sheet.sheet.cell(sheet.at, i, _clean(value))
             if isinstance(value, str):
                 cell.data_type = "s"
             elif i == 7 and value is not None:

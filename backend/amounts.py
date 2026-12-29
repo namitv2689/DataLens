@@ -22,7 +22,7 @@ def clean_amount(text):
         return None
 
     if negative:
-        number = -number
+        number = -abs(number)
 
     return number
 
@@ -31,6 +31,7 @@ def clean_amount(text):
 if __name__ == "__main__":
     assert clean_amount("₹ 1,234.56") == 1234.56
     assert clean_amount("₹ (1,234.56)") == -1234.56
+    assert clean_amount("(-500)") == -500
     assert clean_amount(" 4,500.50 ") == 4500.50
     assert clean_amount("") is None
     assert clean_amount("abc") is None

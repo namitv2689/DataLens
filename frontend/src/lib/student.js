@@ -36,8 +36,11 @@ export function studentMenu(startup) {
   ]
 }
 
-/** An amount to live on each day for a student who hasn't chosen one: what they can afford, in tens. */
-export const startingNeed = ({ settings, living }) => settings.need ?? Math.max(0, Math.floor((living?.per_day ?? 0) / 10) * 10)
+/**
+ * An amount to live on each day for a student who hasn't chosen one: what they can afford, in tens.
+ * Nobody lives on ₹0, and an earlier version saved it by mistake, so 0 counts as not chosen.
+ */
+export const startingNeed = ({ settings, living }) => settings.need || Math.max(0, Math.floor((living?.per_day ?? 0) / 10) * 10)
 
 export const canMove = (free, need, days) => Math.max(0, Math.floor(free - need * days + 1e-6))
 
@@ -62,10 +65,10 @@ export function dayByDay({ today, until, dues, living }, need, move = 0) {
 
 /** What one sale leaves, how many pay for the month, and what an hour of work earns. */
 export function testPrice({ price, material, delivery, minutes, wage, fixed }) {
-  const each = price - material - delivery
+  const each = Math.round(100 * (price - material - delivery)) / 100
   return {
     each,
-    toCover: each > 0 ? Math.ceil(fixed / each) : null,
+    toCover: each > 0 ? Math.ceil(fixed / each - 1e-9) : null,
     hourly: minutes ? (each * 60) / minutes : null,
     afterTime: minutes && wage ? each - (minutes / 60) * wage : null,
   }
