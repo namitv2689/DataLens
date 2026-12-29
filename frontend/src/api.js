@@ -5,6 +5,8 @@ async function request(path, options) {
     throw new Error(BACKEND_PROBLEM)
   })
   if (!response.ok) {
+    // The session has ended, so the sign-in screen takes over.
+    if (response.status === 401) window.dispatchEvent(new Event('signed-out'))
     // The backend explains problems a person can fix. The proxy answers 500 or 502 when it is off.
     const detail = await response.json().then((body) => body.detail, () => null)
     throw new Error(typeof detail === 'string' ? detail : BACKEND_PROBLEM)
@@ -14,6 +16,20 @@ async function request(path, options) {
 
 const send = (method, path, body) =>
   request(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+export const get = (path) => request(path)
+
+export const getSession = () => request('/session')
+
+export const signIn = (name, password) => send('POST', '/session', { name, password })
+
+export const signUp = (name, password) => send('POST', '/account', { name, password })
+
+export const signOut = () => request('/session', { method: 'DELETE' })
+
+export const changePassword = (old, next) => send('PUT', '/account/password', { old, new: next })
+
+export const deleteAccount = (password) => send('POST', '/account/delete', { password })
 
 export const getHealth = () => request('/health')
 
@@ -50,3 +66,14 @@ export const getProblemCells = (id, problem, page) => request(`/files/${id}/qual
 export const saveFix = (id, fix) => send('POST', `/files/${id}/fixes`, fix)
 
 export const undoFix = (id, fixId) => request(`/files/${id}/fixes/${fixId}/undo`, { method: 'PUT' })
+
+export const getLedger = (id) => request(`/files/${id}/ledger`)
+
+export const getAccounts = (id) => request(`/files/${id}/accounts`)
+
+/** lines: { 'Shop rent': 'rent' } */
+export const saveAccounts = (id, lines) => send('PUT', `/files/${id}/accounts`, lines)
+
+export const askQuestion = (id, query, question) => send('POST', `/files/${id}/questions?${query}`, { question })
+
+export const writeSummary = (id, query) => request(`/files/${id}/ai-summary?${query}`, { method: 'POST' })

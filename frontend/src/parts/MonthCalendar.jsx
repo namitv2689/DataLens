@@ -1,8 +1,11 @@
 import { useRef, useState } from 'react'
-import { MONTHS, between, currentYear, firstMonth, monthName, yearName, yearOf } from '../lib/period.js'
+import { MONTHS, between, firstMonth, monthName, yearName, yearOf } from '../lib/period.js'
 
-/** Choose a month, drag across several, or hold Shift to extend with the keyboard. */
-export function MonthCalendar({ period, onChange }) {
+/**
+ * Choose a month, drag across several, or hold Shift to extend with the keyboard.
+ * Months outside `first` to `final` hold no entries, so they are dimmed.
+ */
+export function MonthCalendar({ period, onChange, first, final }) {
   const last = period.start + period.months - 1
   const [view, setView] = useState({ year: yearOf(last), of: period })
   const dragFrom = useRef(null)
@@ -52,6 +55,7 @@ export function MonthCalendar({ period, onChange }) {
           type="button"
           className="square"
           aria-label="Previous year"
+          disabled={year <= yearOf(first)}
           onClick={() => setView({ ...view, year: year - 1 })}
         >
           ‹
@@ -61,7 +65,7 @@ export function MonthCalendar({ period, onChange }) {
           type="button"
           className="square"
           aria-label="Next year"
-          disabled={year >= currentYear()}
+          disabled={year >= yearOf(final)}
           onClick={() => setView({ ...view, year: year + 1 })}
         >
           ›
@@ -83,6 +87,7 @@ export function MonthCalendar({ period, onChange }) {
               key={name}
               type="button"
               data-month={month}
+              className={month < first || month > final ? 'outside' : ''}
               aria-label={monthName(month)}
               aria-pressed={month >= period.start && month <= last}
               onClick={(event) => choose(event, month)}

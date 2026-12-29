@@ -18,7 +18,7 @@ const METRICS = [
 const nameOf = (id) => FIELDS.find((field) => field.id === id).name.toLowerCase()
 
 /** Which metrics the matched columns are enough for. `file` is null before an import. */
-export function metricRows(file) {
+export function metricRows(file, accounts) {
   const rows = METRICS.map(({ name, needs }) => {
     const missing = needs.filter((id) => file?.matches?.[id] === undefined)
     return {
@@ -27,11 +27,10 @@ export function metricRows(file) {
       status: missing.length ? `Needs ${missing.map(nameOf).join(', ')}` : 'Columns found',
     }
   })
-  const capital = file?.columns.some(({ name }) => /invested.?capital/i.test(name))
   rows.push({
     name: 'Return on investment (ROI)',
-    needs: 'invested capital',
-    status: capital ? 'Columns found' : 'Needs invested capital',
+    needs: 'an Invested capital account',
+    status: accounts?.some(({ line }) => line === 'capital') ? 'Account found' : 'Needs invested capital',
   })
   if (file?.matches) return rows
   return rows.map((row) => ({ ...row, status: file ? 'Match columns first' : 'No file' }))

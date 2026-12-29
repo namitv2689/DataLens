@@ -33,6 +33,13 @@ export function standardPeriods(year) {
   ]
 }
 
+/** Every financial year between two months, the latest first. */
+export function yearsBetween(first, last) {
+  const years = []
+  for (let year = yearOf(last); year >= yearOf(first); year--) years.push(year)
+  return years
+}
+
 export const samePeriod = (a, b) => a.start === b.start && a.months === b.months
 
 export function periodName(period) {
@@ -46,3 +53,9 @@ export const yearBefore = (period) => ({ ...period, start: period.start - 12 })
 
 /** The period that runs between two months, whichever was chosen first. */
 export const between = (a, b) => ({ start: Math.min(a, b), months: Math.abs(a - b) + 1 })
+
+/** Month names for a chart. The year is added when the period crosses more than one financial year. */
+export function monthLabels(months) {
+  const several = months.length > 0 && yearOf(months[0]) !== yearOf(months.at(-1))
+  return months.map((month) => (several ? monthName(month).replace(' 20', ' ’') : monthName(month).slice(0, 3)))
+}

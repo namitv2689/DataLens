@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { chooseSheet, getFile, getFiles } from '../api.js'
+import { chooseSheet, getAccounts, getFile, getFiles } from '../api.js'
 import { count } from '../lib/format.js'
 import { metricRows } from '../lib/matches.js'
+import { AccountLines } from '../parts/AccountLines.jsx'
 import { Button } from '../parts/Button.jsx'
 import { ColumnMatcher } from '../parts/ColumnMatcher.jsx'
 import { Value } from '../parts/Empty.jsx'
@@ -11,6 +12,7 @@ import { Panel, PanelGrid } from '../parts/Panel.jsx'
 import { Preview } from '../parts/Preview.jsx'
 import { Screen } from '../parts/Screen.jsx'
 import { Table } from '../parts/Table.jsx'
+import { useShared } from '../state.js'
 
 const KINDS = { date: 'Date', amount: 'Amount', category: 'Category', text: 'Text' }
 
@@ -96,22 +98,32 @@ const columnRows = (file) =>
     ],
   }))
 
+/** The open file, and its accounts once the columns are confirmed. */
+async function loadFile(id) {
+  if (!id) return [null, null]
+  const file = await getFile(id)
+  return [file, file.matches ? await getAccounts(id) : null]
+}
+
 async function loadFiles() {
   const all = await getFiles()
   const current = all.find((file) => file.is_current)
-  return [all, current ? await getFile(current.id) : null]
+  return [all, ...(await loadFile(current?.id))]
 }
 
 export default function DataImport() {
   const [files, setFiles] = useState([])
   const [file, setFile] = useState(null)
+  const [accounts, setAccounts] = useState(null)
   const [problem, setProblem] = useState('')
+  const { refreshLedger } = useShared()
 
   const refresh = () =>
     loadFiles().then(
-      ([all, current]) => {
+      ([all, current, sorted]) => {
         setFiles(all)
         setFile(current)
+        setAccounts(sorted)
         setProblem('')
       },
       (error) => setProblem(error.message),
@@ -121,10 +133,17 @@ export default function DataImport() {
     refresh()
   }, [])
 
-  /** Shows a file that has just changed, then updates the list of files. */
+  /** Shows a file that has just changed, then everything that depends on it. */
   function show(changed) {
     setFile(changed)
-    getFiles().then(setFiles, (error) => setProblem(error.message))
+    setAccounts(null)
+    refresh()
+    refreshLedger()
+  }
+
+  async function changeFiles() {
+    await refresh()
+    refreshLedger()
   }
 
   const ready = file?.columns.length > 0
@@ -144,8 +163,8 @@ export default function DataImport() {
         <FilePicker onUploaded={show} />
         <CurrentFile file={file} />
         {files.length > 0 && (
-          <Panel title="Your files" note="Each original file is kept unchanged on this computer.">
-            <FileList files={files} onChange={refresh} />
+          <Panel title="Your files" note="Each original file is kept unchanged.">
+            <FileList files={files} onChange={changeFiles} />
           </Panel>
         )}
         {file?.sheets.length > 1 && <SheetChoice key={`sheets-${file.id}`} file={file} onChosen={show} />}
@@ -161,14 +180,26 @@ export default function DataImport() {
             <ColumnMatcher key={`${file.id}-${file.sheet}`} file={file} onSaved={show} />
           </Panel>
         )}
+        {accounts?.accounts.length > 0 && (
+          <Panel
+            title="Sort the accounts"
+            note="Which line of the profit and loss statement each account belongs to. DataLens suggests one from the name. Check them, because every figure depends on it."
+          >
+            <AccountLines
+              key={file.id}
+              fileId={file.id}
+              {...accounts}
+              onSaved={(next) => {
+                setAccounts(next)
+                refreshLedger()
+              }}
+            />
+          </Panel>
+        )}
         <Panel
           size={16}
           title="Column identification"
-          note={
-            ready && file.columns.every((column) => column.kind === null)
-              ? 'Data types appear once guess_kind in backend/column_types.py is written.'
-              : 'What each column holds, and the cells that need a look.'
-          }
+          note="What each column holds, and the cells that need a look."
         >
           <Table
             label="Column identification"
@@ -193,7 +224,7 @@ export default function DataImport() {
             label="Metric availability"
             minWidth={420}
             columns={[{ name: 'Metric' }, { name: 'Required columns' }, { name: 'Status' }]}
-            rows={metricRows(ready ? file : null).map(({ name, needs, status }) => ({
+            rows={metricRows(ready ? file : null, accounts?.accounts).map(({ name, needs, status }) => ({
               id: name,
               name,
               cells: [needs, status],
@@ -204,16 +235,10 @@ export default function DataImport() {
           title="Data preview"
           note={
             file?.matches
-              ? 'Highlighted cells are missing or can’t be read. Select a column name to sort.'
+              ? 'Dates are read with the day first, so 03-04-2026 is 3 April. Highlighted cells are missing or can’t be read. Select a column name to sort.'
               : 'The records as they are in the file. Select a column name to sort.'
           }
         >
-          {file?.matches && !file.dates_read && (
-            <p className="notice" style={{ marginTop: 14 }}>
-              Dates are shown as they are written in the file, because read_date in backend/dates.py isn’t written yet.
-              Once it is, select Confirm columns again. Your treatments on Data quality stay.
-            </p>
-          )}
           {ready ? (
             <Preview key={`${file.id}-${file.sheet}`} file={file} />
           ) : (

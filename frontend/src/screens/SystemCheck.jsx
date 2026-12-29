@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { addTestRecord, getHealth, getTestRecords } from '../api.js'
 import { Panel } from '../parts/Panel.jsx'
 import { Screen } from '../parts/Screen.jsx'
+import { useShared } from '../state.js'
 
 /** Shows whether the frontend, backend and database can reach each other. */
 export default function SystemCheck() {
+  const { session } = useShared()
+  const user = session?.user
   const [status, setStatus] = useState('loading')
   const [message, setMessage] = useState('Connecting to the backend…')
   const [records, setRecords] = useState([])
@@ -13,7 +16,7 @@ export default function SystemCheck() {
   const [saveError, setSaveError] = useState('')
 
   useEffect(() => {
-    Promise.all([getHealth(), getTestRecords()])
+    Promise.all([getHealth(), user ? getTestRecords() : []])
       .then(([health, saved]) => {
         setStatus('ok')
         setMessage(health.message)
@@ -23,7 +26,7 @@ export default function SystemCheck() {
         setStatus('error')
         setMessage('Can’t reach the backend. Start it, then refresh this page.')
       })
-  }, [])
+  }, [user])
 
   async function save(event) {
     event.preventDefault()
@@ -45,7 +48,8 @@ export default function SystemCheck() {
       <p className={`status ${status}`} role="status">
         {message}
       </p>
-      {status === 'ok' && (
+      {status === 'ok' && !user && <p className="muted">Sign in to test the database too.</p>}
+      {status === 'ok' && user && (
         <Panel title="Database check" note="Save a test record. It should still be here after a refresh.">
           <form className="record-form" onSubmit={save}>
             <label htmlFor="note">Test record</label>

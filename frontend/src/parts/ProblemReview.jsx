@@ -159,7 +159,7 @@ export function ProblemReview({ fileId, problem, overview, onFixed }) {
       )}
       {blocked && (
         <p className="muted">
-          These dates can be converted once read_date in backend/dates.py is written. You can still keep them as they are.
+          Some of these dates don’t exist, such as 31-02-2026. Select each one and correct it, then convert the rest.
         </p>
       )}
       {correcting && oneColumn && (

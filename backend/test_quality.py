@@ -1,7 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
 
-import matching
 import quality
 from main import app
 from test_files import upload
@@ -38,7 +37,7 @@ def fix(client, ledger, problem, action, **more):
 FOUND = {"missing": 1, "unreadable": 2, "duplicates": 1, "date_formats": 1, "unusual": 1}
 
 
-def test_every_problem_is_found(client, ledger, date_reader):
+def test_every_problem_is_found(client, ledger):
     overview = client.get(f"{ledger}/quality").json()
     assert counts(overview) == FOUND
     assert (overview["received"], overview["retained"], overview["affected"]) == (6, 6, 5)
@@ -48,24 +47,7 @@ def test_every_problem_is_found(client, ledger, date_reader):
     assert (duplicate["row_number"], duplicate["repeats"], duplicate["differs"]) == (5, 2, [])
 
 
-def test_checks_work_before_read_date_is_written(client, ledger, no_date_reader):
-    overview = client.get(f"{ledger}/quality").json()
-    assert counts(overview) == FOUND
-    assert overview["unread_dates"] == 4
-
-
-def test_dates_are_read_once_read_date_is_written(client, monkeypatch):
-    def not_written(text):
-        raise NotImplementedError
-
-    monkeypatch.setattr(matching, "read_date", not_written)
-    file = upload(client, LEDGER).json()
-    client.put(f"/api/files/{file['id']}/matches", json=file["suggested"])
-    monkeypatch.setattr(matching, "read_date", lambda text: "-".join(reversed(text.split("-"))))
-    assert counts(client.get(f"/api/files/{file['id']}/quality").json()) == FOUND
-
-
-def test_fix_everything_then_undo_everything(client, ledger, date_reader, tmp_path):
+def test_fix_everything_then_undo_everything(client, ledger, tmp_path):
     before = client.get(f"{ledger}/quality").json()
     amount = cells(client, ledger, "unreadable")[0]
 
@@ -93,7 +75,7 @@ def test_fix_everything_then_undo_everything(client, ledger, date_reader, tmp_pa
     assert next((tmp_path / "uploads").iterdir()).read_bytes() == LEDGER.encode()
     assert client.get(f"{ledger}/rows").json()["rows"][2]["cells"][4] == "not known"
 
-    with TestClient(app) as restarted:
+    with TestClient(app, cookies=client.cookies) as restarted:
         history = restarted.get(f"{ledger}/quality").json()["fixes"]
         assert history[-1]["examples"][0] == {
             "row_number": 3, "field": "region", "old_value": "", "new_value": "West",
@@ -105,13 +87,13 @@ def test_fix_everything_then_undo_everything(client, ledger, date_reader, tmp_pa
 
 
 @pytest.mark.parametrize("problem", FOUND)
-def test_a_problem_can_be_kept(client, ledger, date_reader, problem):
+def test_a_problem_can_be_kept(client, ledger, problem):
     overview = fix(client, ledger, problem, "keep").json()
     assert counts(overview) == {**FOUND, problem: 0}
     assert overview["retained"] == 6
 
 
-def test_fixes_are_checked(client, ledger, date_reader):
+def test_fixes_are_checked(client, ledger):
     def problem_with(*args, **more):
         response = fix(client, ledger, *args, **more)
         assert response.status_code == 422
@@ -128,13 +110,6 @@ def test_fixes_are_checked(client, ledger, date_reader):
     assert "can’t be done" in problem_with("duplicates", "correct", value="5")
     assert "doesn’t check" in problem_with("spelling", "keep")
     assert client.get(f"{ledger}/quality").json()["fixes"] == []
-
-
-def test_dates_cannot_be_converted_before_read_date_is_written(client, no_date_reader):
-    file = upload(client, "Date,Account,Amount\n2026-04-01,Rent,5\n2026-04-02,Rent,5\n03-04-2026,Rent,5\n").json()
-    client.put(f"/api/files/{file['id']}/matches", json=file["suggested"])
-    response = fix(client, f"/api/files/{file['id']}", "date_formats", "convert")
-    assert "read_date" in response.json()["detail"]
 
 
 def test_other_columns_that_differ_are_named(client, ledger):

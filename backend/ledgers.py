@@ -21,7 +21,7 @@ def _folder():
     """Original files are kept here, unchanged, next to the database."""
     database = os.environ.get("DATALENS_DB")
     folder = (Path(database).parent if database else Path(__file__).parent) / "uploads"
-    folder.mkdir(exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     return folder
 
 
@@ -36,8 +36,8 @@ def find(db, file_id):
     return file
 
 
-def _make_current(db, file_id):
-    db.execute("UPDATE files SET is_current = (id = ?)", (file_id,))
+def _make_current(db, file):
+    db.execute("UPDATE files SET is_current = (id = ?) WHERE user_id = ?", (file["id"], file["user_id"]))
 
 
 def _forget_fixes(db, file_id):
@@ -65,7 +65,7 @@ def _store_table(db, file_id, sheet, table):
     )
 
 
-def add(name, content):
+def add(user_id, name, content):
     reader.check(name, content)
     sheets = []
     if reader.is_excel(name):
@@ -78,12 +78,12 @@ def add(name, content):
 
     with connect() as db:
         file = db.execute(
-            "INSERT INTO files (name, size, sheets) VALUES (?, ?, ?) RETURNING id, name",
-            (name, len(content), json.dumps(sheets, ensure_ascii=False)),
+            "INSERT INTO files (user_id, name, size, sheets) VALUES (?, ?, ?, ?) RETURNING id, name, user_id",
+            (user_id, name, len(content), json.dumps(sheets, ensure_ascii=False)),
         ).fetchone()
         if table:
             _store_table(db, file["id"], sheet, table)
-        _make_current(db, file["id"])
+        _make_current(db, file)
         _original(file).write_bytes(content)
     return get(file["id"])
 
@@ -100,14 +100,15 @@ def choose_sheet(file_id, sheet):
     return get(file_id)
 
 
-def list_all():
+def list_all(user_id):
     with connect() as db:
         rows = db.execute(
             """
             SELECT id, name, size, uploaded_at, sheet, row_count, is_current,
                    matches IS NOT NULL AS matched
-            FROM files ORDER BY id DESC
-            """
+            FROM files WHERE user_id = ? ORDER BY id DESC
+            """,
+            (user_id,),
         ).fetchall()
     return [
         {**dict(row), "is_current": bool(row["is_current"]), "matched": bool(row["matched"])}
@@ -165,7 +166,6 @@ def get(file_id):
         ],
         "matches": matches,
         "suggested": matching.suggest(names, kinds),
-        "dates_read": bool(file["dates_read"]),
         "fixes": fixes,
     }
 
@@ -179,7 +179,6 @@ def match(file_id, matches):
     if len(set(matches.values())) < len(matches):
         raise FileProblem("Each column can be used only once.")
 
-    dates_ready = matching.dates_are_ready()
     with connect() as db:
         file = find(db, file_id)
         if not all(0 <= i < len(json.loads(file["columns"])) for i in matches.values()):
@@ -188,11 +187,9 @@ def match(file_id, matches):
         if file["matches"] and json.loads(file["matches"]) != matches:
             _forget_fixes(db, file_id)
         updates = []
-        unread_dates = 0
         for row in db.execute("SELECT id, cells FROM ledger_rows WHERE file_id = ?", (file_id,)):
             cells = json.loads(row["cells"])
-            values, problems = matching.read_row(cells, matches, dates_ready)
-            unread_dates += bool(cells[matches["date"]]) and values["date"] is None
+            values, problems = matching.read_row(cells, matches)
             updates.append({**values, "problems": json.dumps(problems), "id": row["id"]})
         db.executemany(
             """
@@ -203,19 +200,23 @@ def match(file_id, matches):
             """,
             updates,
         )
-        # Excel's own dates can be read even before read_date is written.
-        dates_read = dates_ready or unread_dates == 0
         db.execute(
-            "UPDATE files SET matches = ?, dates_read = ? WHERE id = ?",
-            (json.dumps(matches), dates_read, file_id),
+            "UPDATE files SET matches = ?, dates_read = 1 WHERE id = ?", (json.dumps(matches), file_id)
         )
     return get(file_id)
 
 
+def read_older_dates():
+    """Reads the dates in files that were matched before DataLens could read them. Fixes stay."""
+    with connect() as db:
+        files = db.execute("SELECT id, matches FROM files WHERE matches IS NOT NULL AND dates_read = 0").fetchall()
+    for file in files:
+        match(file["id"], json.loads(file["matches"]))
+
+
 def open_file(file_id):
     with connect() as db:
-        find(db, file_id)
-        _make_current(db, file_id)
+        _make_current(db, find(db, file_id))
 
 
 def delete(file_id):
@@ -223,9 +224,13 @@ def delete(file_id):
         file = find(db, file_id)
         _forget_fixes(db, file_id)
         db.execute("DELETE FROM ledger_rows WHERE file_id = ?", (file_id,))
+        db.execute("DELETE FROM account_lines WHERE file_id = ?", (file_id,))
         db.execute("DELETE FROM files WHERE id = ?", (file_id,))
         if file["is_current"]:
-            db.execute("UPDATE files SET is_current = 1 WHERE id = (SELECT MAX(id) FROM files)")
+            db.execute(
+                "UPDATE files SET is_current = 1 WHERE id = (SELECT MAX(id) FROM files WHERE user_id = ?)",
+                (file["user_id"],),
+            )
     _original(file).unlink(missing_ok=True)
 
 

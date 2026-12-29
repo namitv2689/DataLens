@@ -4,8 +4,6 @@ import openpyxl
 import pytest
 from fastapi.testclient import TestClient
 
-import column_types
-import dates
 import matching
 from amounts import clean_amount
 from main import app
@@ -63,16 +61,15 @@ def test_words_python_takes_for_numbers_are_not_amounts(word):
     assert matching.to_amount(word) is None
 
 
-def test_upload_match_preview_and_restart(client, date_reader):
+def test_upload_match_preview_and_restart(client):
     file = upload(client, LEDGER).json()
     assert file["row_count"] == 3
     assert file["suggested"] == {"date": 1, "segment": 2, "region": 3, "account": 4, "amount": 5}
 
     file = client.put(f"/api/files/{file['id']}/matches", json=file["suggested"]).json()
-    assert file["dates_read"]
     assert [c["issues"] for c in file["columns"]] == [0, 0, 0, 1, 0, 1]
 
-    with TestClient(app) as restarted:
+    with TestClient(app, cookies=client.cookies) as restarted:
         assert restarted.get("/api/files").json()[0]["is_current"]
         rows = rows_of(restarted, file)["rows"]
     assert [r["amount"] for r in rows] == [1250000, -5000, None]
@@ -81,32 +78,50 @@ def test_upload_match_preview_and_restart(client, date_reader):
     assert rows[2]["problems"] == [3, 5]
 
 
-def test_works_before_read_date_is_written(client, no_date_reader):
-    file = upload(client, LEDGER).json()
-    file = client.put(f"/api/files/{file['id']}/matches", json=file["suggested"]).json()
-    assert not file["dates_read"]
-    assert file["columns"][1]["issues"] == 0
-    first = rows_of(client, file)["rows"][0]
-    assert (first["date"], first["cells"][1], first["amount"]) == (None, "27-12-2026", 1250000)
-
-
-def test_excel_dates_need_no_read_date(client, no_date_reader):
+def test_excel_dates(client):
     from datetime import datetime
 
     content = workbook(Data=[["Date", "Account", "Amount"], [datetime(2026, 12, 27), "Sales", 5000.5]])
     file = upload(client, content, "ledger.xlsx").json()
     file = client.put(f"/api/files/{file['id']}/matches", json=file["suggested"]).json()
-    assert file["dates_read"]
     row = rows_of(client, file)["rows"][0]
     assert (row["date"], row["amount"]) == ("2026-12-27", 5000.5)
 
 
-def test_kinds_once_guess_kind_is_written(client, monkeypatch):
-    assert matching.kind_of(["a"]) in (None, "text")  # works either way
-    monkeypatch.setattr(matching, "guess_kind", lambda values: "text")
+def test_kinds():
     assert matching.kind_of(["North", "South", "North", "South"]) == "category"
     assert matching.kind_of(["one", "two", "three"]) == "text"
-    assert column_types.read_date is dates.read_date
+    assert matching.kind_of(["2026-04-01", "", "02/04/2026"]) == "date"
+    assert matching.kind_of(["5,05,000", "1,12,500", "(300)"]) == "amount"
+
+
+@pytest.mark.parametrize(
+    "text, date",
+    [
+        ("27-12-2026", "2026-12-27"),
+        ("5/4/26", "2026-04-05"),
+        ("1-Apr-2026", "2026-04-01"),
+        ("2026-12-27 10:30:00", "2026-12-27"),
+        ("31-02-2026", None),
+        ("12/27/2026", None),
+        ("5,05,000", None),
+        ("", None),
+    ],
+)
+def test_dates(text, date):
+    assert matching.to_date(text) == date
+
+
+def test_dates_matched_by_an_older_version_are_read_at_the_next_start(client):
+    from database import connect
+
+    file = upload(client, LEDGER).json()
+    client.put(f"/api/files/{file['id']}/matches", json=file["suggested"])
+    with connect() as db:
+        db.execute("UPDATE ledger_rows SET date = NULL")
+        db.execute("UPDATE files SET dates_read = 0")
+    with TestClient(app, cookies=client.cookies) as restarted:
+        assert rows_of(restarted, file)["rows"][0]["date"] == "2026-12-27"
 
 
 def test_a_column_is_suggested_by_its_kind_when_its_name_says_nothing():
@@ -163,6 +178,7 @@ def test_choosing_a_sheet(client):
         ("ledger.csv", b"Date,Amount\n", "No records"),
         ("ledger.csv", b"PK\x00\x01\x00", "isn’t a CSV"),
         ("ledger.csv", b"x" * (10 * 1024 * 1024 + 1), "larger than 10 MB"),
+        ("ledger.csv", b"x" * (11 * 1024 * 1024), "larger than 10 MB"),
         ("ledger.xlsx", b"not excel", "can’t be opened"),
         ("ledger.xlsx", workbook(Empty=[]), "no records"),
         ("ledger.csv", ("a," * 300).encode(), "columns"),
@@ -170,7 +186,7 @@ def test_choosing_a_sheet(client):
 )
 def test_files_that_cannot_be_used(client, name, content, message):
     response = upload(client, content, name)
-    assert response.status_code == 422
+    assert response.status_code in (413, 422)
     assert message in response.json()["detail"]
     assert client.get("/api/files").json() == []
 

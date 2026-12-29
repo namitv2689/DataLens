@@ -1,54 +1,55 @@
 import { useState } from 'react'
-import { FIGURES, STATEMENT } from '../lib/figures.js'
-import { MONTHS, periodName, yearBefore } from '../lib/period.js'
-import { NoData, Value } from '../parts/Empty.jsx'
-import { EmptyChart } from '../parts/EmptyChart.jsx'
-import { ExplainButton } from '../parts/ExplainButton.jsx'
-import { PeriodSelect } from '../parts/Filters.jsx'
+import { STATEMENT, growth } from '../lib/figures.js'
+import { groupName, percent, rupees, signedPercent } from '../lib/format.js'
+import { monthLabels, periodName, yearBefore } from '../lib/period.js'
+import { Chart } from '../parts/Chart.jsx'
+import { EmptyPanel, NoData } from '../parts/Empty.jsx'
+import { GroupSelect, PeriodSelect } from '../parts/Filters.jsx'
+import { KeyFigure } from '../parts/KeyFigure.jsx'
+import { Observations } from '../parts/Observations.jsx'
 import { Screen } from '../parts/Screen.jsx'
 import { Table } from '../parts/Table.jsx'
-import { useShared } from '../state.js'
+import { scopeName, useFigures, useShared } from '../state.js'
 
 const FORMATS = [
-  ['PDF', 'Report as previewed'],
-  ['Excel', 'Ledger and summary tables'],
-  ['CSV', 'Treated ledger records'],
+  { id: 'PDF', holds: 'Report as previewed' },
+  { id: 'Excel', holds: 'Summary tables and treated ledger records', path: 'excel' },
+  { id: 'CSV', holds: 'Treated ledger records', path: 'csv' },
 ]
-const CONDENSED = [
-  'revenue',
-  'goods',
-  'grossProfit',
-  'operatingCosts',
-  'operatingProfit',
-  'finance',
-  'tax',
-  'netProfit',
-]
+const CONDENSED = ['revenue', 'goods', 'grossProfit', 'operatingCosts', 'operatingProfit', 'finance', 'tax', 'netProfit']
 
-function sections(period) {
+function sections(result, period) {
   const now = `${periodName(period)} (₹)`
   const before = `${periodName(yearBefore(period))} (₹)`
+  const months = result?.months ?? []
+  const monthly = (figure) => months.map((month) => month.now?.[figure] ?? null)
   return [
     {
       name: 'Financial summary',
       content: (
         <div className="summary">
           {['revenue', 'expenses', 'netProfit', 'netMargin'].map((figure) => (
-            <div key={figure}>
-              <div className="muted">{FIGURES[figure].name}</div>
-              <div className="figure">
-                <Value />
-              </div>
-              <ExplainButton figure={figure} />
-            </div>
+            <KeyFigure key={figure} figure={figure} result={result} />
           ))}
         </div>
       ),
     },
+    { name: 'Key observations', content: <Observations result={result} /> },
     {
       name: 'Revenue and net profit by month',
-      content: (
-        <EmptyChart label="Revenue and net profit by month" unit="₹ lakh" across="Month" labels={MONTHS} height={200} />
+      content: result ? (
+        <Chart
+          label="Revenue and net profit by month"
+          across="Month"
+          height={220}
+          labels={monthLabels(months.map(({ month }) => month))}
+          series={[
+            { name: 'Revenue', kind: 'bar', color: 'var(--chart-main)', values: monthly('revenue'), labelled: 'peaks' },
+            { name: 'Net profit', kind: 'bar', color: 'var(--chart-accent)', values: monthly('netProfit'), signed: true },
+          ]}
+        />
+      ) : (
+        <EmptyPanel>Each month gets a pair of bars here.</EmptyPanel>
       ),
     },
     {
@@ -63,7 +64,14 @@ function sections(period) {
             { name: before, number: true },
             { name: 'Change', number: true },
           ]}
-          rows={CONDENSED.map((id) => STATEMENT.find((line) => line.id === id))}
+          rows={CONDENSED.map((id) => ({
+            ...STATEMENT.find((line) => line.id === id),
+            cells: result && [
+              rupees(result.now[id]),
+              rupees(result.before?.[id]),
+              signedPercent(growth(result.now[id], result.before?.[id])),
+            ],
+          }))}
         />
       ),
     },
@@ -80,35 +88,67 @@ function sections(period) {
             { name: 'Net margin', number: true },
             { name: 'Revenue growth', number: true },
           ]}
-          rows={[]}
-          empty="Each segment in your ledger gets a row here."
+          rows={(result?.segments ?? []).map((row) => ({
+            id: row.name,
+            name: groupName(row.name),
+            cells: [
+              rupees(row.revenue),
+              rupees(row.netProfit),
+              percent(row.netMargin),
+              signedPercent(row.revenueGrowth),
+            ],
+          }))}
+          empty={result ? 'This ledger has no segments.' : 'Each segment in your ledger gets a row here.'}
         />
       ),
     },
     {
       name: 'Basis of preparation',
-      content: <p>The corrections made to the ledger, and any figure that could not be reported, are stated here.</p>,
+      content: result ? (
+        <ul className="observations">
+          {result.basis.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>The corrections made to the ledger, and any figure that could not be reported, are stated here.</p>
+      ),
     },
   ]
 }
 
 export default function Report() {
-  const { period } = useShared()
+  const { period, scope, ledger, query, segment, setSegment, region, setRegion } = useShared()
+  const figures = useFigures()
+  const result = figures.data
   const [hidden, setHidden] = useState([])
   const [format, setFormat] = useState('PDF')
-  const all = sections(period)
+  const all = sections(result, period)
   const shown = all.filter((section) => !hidden.includes(section.name))
+  const { path } = FORMATS.find(({ id }) => id === format)
+  const ready = result?.active.length > 0
 
   const toggle = (name) =>
     setHidden(hidden.includes(name) ? hidden.filter((other) => other !== name) : [...hidden, name])
 
+  /** The browser's own print window saves the page as a PDF, and suggests the title as the file name. */
+  function print() {
+    const title = document.title
+    document.title = `DataLens management report ${periodName(period)}`
+    window.print()
+    document.title = title
+  }
+
   return (
     <Screen title="Management report" about="Select the period and sections, review the report and export it.">
-      <NoData>Import a ledger to prepare a report you can share.</NoData>
+      <NoData result={figures} empty={result && !result.active.length}>
+        Import a ledger to prepare a report you can share.
+      </NoData>
       <div className="report">
-        <article>
+        <article aria-busy={figures.loading}>
           <p className="muted">Management report</p>
           <h2>{periodName(period)}</h2>
+          <p className="muted">{`${scopeName(scope)}. Amounts in Indian rupees.`}</p>
           {shown.map((section) => (
             <section key={section.name}>
               <h3>{section.name}</h3>
@@ -120,6 +160,26 @@ export default function Report() {
         <aside className="panel">
           <label htmlFor="report-period">Reporting period</label>
           <PeriodSelect id="report-period" className="field" />
+          <label htmlFor="report-segment">Business segment</label>
+          <GroupSelect
+            id="report-segment"
+            className="field"
+            label="Business segment"
+            all="All segments"
+            names={ledger?.segments}
+            value={segment}
+            onChange={setSegment}
+          />
+          <label htmlFor="report-region">Region</label>
+          <GroupSelect
+            id="report-region"
+            className="field"
+            label="Region"
+            all="All regions"
+            names={ledger?.regions}
+            value={region}
+            onChange={setRegion}
+          />
           <fieldset>
             <legend>Report sections</legend>
             {all.map(({ name }) => (
@@ -131,21 +191,31 @@ export default function Report() {
           </fieldset>
           <fieldset>
             <legend>Export format</legend>
-            {FORMATS.map(([name, holds]) => (
-              <label key={name}>
-                <input type="radio" name="format" checked={format === name} onChange={() => setFormat(name)} />
+            {FORMATS.map(({ id, holds }) => (
+              <label key={id}>
+                <input type="radio" name="format" checked={format === id} onChange={() => setFormat(id)} />
                 <span>
-                  {name}
+                  {id}
                   <span className="muted">{holds}</span>
                 </span>
               </label>
             ))}
           </fieldset>
-          <button type="button" className="button solid" disabled aria-describedby="export-note">
-            Export {format}
-          </button>
+          {ready && path ? (
+            <a className="button solid" href={`/api/files/${ledger.id}/export/${path}?${query}`} download>
+              {`Export ${format}`}
+            </a>
+          ) : (
+            <button type="button" className="button solid" disabled={!ready} onClick={print} aria-describedby="export-note">
+              {`Export ${format}`}
+            </button>
+          )}
           <p className="muted" id="export-note">
-            Export opens once there is a ledger to report on.
+            {!ready
+              ? 'Export opens once there are figures to report on.'
+              : path
+                ? 'The file covers the period, segment and region chosen above.'
+                : 'Your browser’s print window opens. Choose “Save as PDF” there.'}
           </p>
         </aside>
       </div>
