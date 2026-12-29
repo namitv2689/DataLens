@@ -25,8 +25,29 @@ export const count = (value) => write(value, 0)
 /** '2026-12-27' becomes 27-12-2026 */
 export const shortDate = (iso) => iso.split('-').reverse().join('-')
 
-/** 1250000 becomes 12.5, for charts and tables headed "₹ lakh" */
-export const lakh = (value) => write(missing(value) ? value : value / 100000, 1)
-
 /** 12.345 becomes 12.3% */
 export const percent = (value) => write(value, 1, '', '%')
+
+/** 12.345 becomes +12.3% */
+export const signedPercent = (value) =>
+  missing(value) ? null : `${value > 0 && write(value, 1) !== '0.0' ? '+' : ''}${percent(value)}`
+
+/** The unit that keeps the numbers on a chart short, such as ₹ lakh. */
+export function chartUnit(values) {
+  const largest = Math.max(0, ...values.filter((value) => !missing(value)).map(Math.abs))
+  if (largest >= 1e9) return { name: '₹ crore', size: 1e7 }
+  if (largest >= 1e5) return { name: '₹ lakh', size: 1e5 }
+  return { name: '₹', size: 1 }
+}
+
+/** 1250000 becomes 12.5 on a chart in ₹ lakh, and 4500 stays 4,500 on a chart in ₹. */
+export const inUnit = (value, { size }) => write(missing(value) ? value : value / size, size === 1 ? 0 : 1)
+
+/** The same number for an axis, without a needless ".0". */
+export const onAxis = (value, { size }) => (value / size).toLocaleString('en-IN', { maximumFractionDigits: 2 }).replace('-', '−')
+
+/** 0.912 becomes 0.91 */
+export const twoDecimals = (value) => write(value, 2)
+
+/** Records without a segment or region are grouped under an empty name. */
+export const groupName = (name) => name || 'Not stated'

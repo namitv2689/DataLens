@@ -122,6 +122,20 @@ def test_a_ledger_that_writes_costs_as_negative_amounts(client):
     assert any("negative" in note for note in found["notes"])
 
 
+def test_one_cost_written_the_other_way_round_still_lowers_profit(client):
+    content = "Date,Account,Amount\n1-4-2026,Sales,1000\n" + "".join(
+        f"{day}-4-2026,Salaries,100\n{day}-4-2026,Rent,20\n{day}-4-2026,Logistics,-10\n{day}-4-2026,Purchase returns,-5\n" for day in range(2, 5)
+    )
+    address = open_ledger(client, content)
+    client.put(f"{address}/accounts", json={"Purchase returns": "goods"})
+    found = view(client, address)
+    assert (found["now"]["logistics"], found["now"]["goods"]) == (30, -15)
+    assert found["now"]["netProfit"] == 1000 - 300 - 60 - 30 + 15
+    assert [note for note in found["notes"] if "opposite sign" in note] == [
+        "Logistics has the opposite sign to the other costs in this ledger. DataLens counts it as a cost."
+    ]
+
+
 def test_missing_lines_are_unavailable_and_said_so(client):
     only_costs = view(client, open_ledger(client, "Date,Account,Amount\n1-4-2026,Rent,300\n"))
     assert (only_costs["now"]["expenses"], only_costs["now"]["netProfit"]) == (300, None)

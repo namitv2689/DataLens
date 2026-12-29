@@ -33,6 +33,24 @@
   --positive: #7fd6ae;
   --negative: #ff8d7a;
 
+  /* Charts */
+  --chart-main: #e6e9ef;
+  --chart-second: #6f7886;
+  --chart-before: #8b919c;
+  --chart-before-bar: #59606c;
+  --chart-accent: #a9c8ff;
+  --chart-total: #f4f5f7;
+  --chart-axis: #7b7f88;
+  --chart-grid: #ffffff1c;
+  --share-1: #f4f5f7;
+  --share-2: #7f9cc9;
+  --share-3: #c3c8d1;
+  --share-4: #59606c;
+  --share-5: #a9c8ff;
+  --share-6: #8b919c;
+  --share-7: #3f5a86;
+  --share-8: #dfe3ea;
+
   --font: 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;
 
   --round-shell: 28px;

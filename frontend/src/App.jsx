@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { Frame } from './parts/Frame.jsx'
+import Account from './screens/Account.jsx'
 import Compare from './screens/Compare.jsx'
 import DataImport from './screens/DataImport.jsx'
 import DataQuality from './screens/DataQuality.jsx'
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
       { path: '/data-quality', element: <DataQuality /> },
       { path: '/statistics', element: <Statistics /> },
       { path: '/report', element: <Report /> },
+      { path: '/account', element: <Account /> },
       { path: '/system-check', element: <SystemCheck /> },
       { path: '*', element: <NotFound /> },
     ],

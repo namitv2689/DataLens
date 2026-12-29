@@ -8,6 +8,7 @@ import { FixHistory } from '../parts/FixHistory.jsx'
 import { Panel, PanelGrid } from '../parts/Panel.jsx'
 import { ProblemReview } from '../parts/ProblemReview.jsx'
 import { Screen } from '../parts/Screen.jsx'
+import { useShared } from '../state.js'
 
 const SUMMARY = [
   { name: 'Records received', note: 'Every row in the file', show: ({ received }) => count(received) },
@@ -57,12 +58,16 @@ export default function DataQuality() {
   const [{ file, overview }, setData] = useState({})
   const [problem, setProblem] = useState('')
   const [open, setOpen] = useState(null)
+  const { refreshLedger } = useShared()
 
   useEffect(() => {
     load().then(setData, (error) => setProblem(error.message))
   }, [])
 
-  const update = (next) => setData({ file, overview: next })
+  const update = (next) => {
+    setData({ file, overview: next })
+    refreshLedger()
+  }
 
   return (
     <Screen
@@ -76,11 +81,6 @@ export default function DataQuality() {
         </p>
       ) : (
         <Status file={file} overview={overview} />
-      )}
-      {overview?.unread_dates > 0 && (
-        <p className="notice">
-          {`${count(overview.unread_dates)} dates are written correctly, but monthly figures can’t use them until read_date in backend/dates.py is written.`}
-        </p>
       )}
       <div className="strip four">
         {SUMMARY.map(({ name, note, show }) => (

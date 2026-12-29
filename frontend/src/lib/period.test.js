@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { between, currentYear, firstMonth, monthName, periodName, wholeYear, yearBefore } from './period.js'
+import { between, currentYear, firstMonth, monthLabels, monthName, periodName, wholeYear, yearBefore, yearsBetween } from './period.js'
 
 test('the financial year changes on 1 April', () => {
   assert.equal(currentYear(new Date(2026, 2, 31)), 2025)
@@ -26,4 +26,14 @@ test('dragging backwards gives the same period as dragging forwards', () => {
   const april = firstMonth(2026)
   assert.deepEqual(between(april + 4, april + 1), between(april + 1, april + 4))
   assert.equal(monthName(april + 11), 'Mar 2027')
+})
+
+test('the years of a ledger run from the latest to the first', () => {
+  assert.deepEqual(yearsBetween(firstMonth(2024) + 11, firstMonth(2026)), [2026, 2025, 2024])
+})
+
+test('charts name the year only when there is more than one', () => {
+  const april = firstMonth(2025)
+  assert.deepEqual(monthLabels([april, april + 1]), ['Apr', 'May'])
+  assert.deepEqual(monthLabels([april - 1, april]), ['Mar ’25', 'Apr ’25'])
 })

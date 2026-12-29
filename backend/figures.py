@@ -5,6 +5,7 @@ never 0, and reasons() says why.
 """
 
 import json
+import re
 from collections import OrderedDict
 from threading import Lock
 
@@ -36,6 +37,8 @@ BEHIND = {
 PAGE_SIZE = 10
 UNUSUAL = 2  # a cost this many times the typical amount is flagged on Statistics
 MOST_FLAGGED = 200
+FEWEST_OPPOSITE = 3  # one or two entries the other way round can well be refunds
+LOWERS_COSTS = re.compile(r"return|refund|rebate|discount|reversal|recover|credit note", re.IGNORECASE)
 
 
 class Ledger:
@@ -93,6 +96,7 @@ class Ledger:
             if (amounts < 0).sum() > (amounts > 0).sum():
                 frame.loc[these, "value"] *= -1
                 self.negative_kinds.append(kind)
+        self.negative_costs = self._turn_costs()
         returns = frame["line"].eq("returns")
         frame.loc[returns, "value"] *= -1
         frame.loc[returns, "line"] = "revenue"
@@ -104,6 +108,21 @@ class Ledger:
         self.months = sorted(int(m) for m in set(statement["month"]))
         self.segments = sorted({s for s in statement["segment"] if s}, key=str.casefold)
         self.regions = sorted({r for r in statement["region"] if r}, key=str.casefold)
+
+    def _turn_costs(self):
+        """Finds single cost accounts written the other way round from the rest, and turns them.
+
+        Counted as they stand, they would add to profit. An account that is meant to lower
+        costs, such as Purchase returns, stays as it is.
+        """
+        turned = []
+        costs = self.frame[self.usable & self.frame["line"].isin(COSTS)]
+        for account, values in costs.groupby("account")["value"]:
+            opposite = (values < 0).sum()
+            if opposite >= FEWEST_OPPOSITE and opposite > (values > 0).sum() and not LOWERS_COSTS.search(account):
+                self.frame.loc[self.frame["account"].eq(account), "value"] *= -1
+                turned.append(account)
+        return turned
 
     def pick(self, table, segment=None, region=None):
         keep = pd.Series(True, index=table.index)
@@ -249,6 +268,12 @@ def notes(ledger):
     for kind in ledger.negative_kinds:
         if kind in names:
             found.append(f"{names[kind]} written as negative amounts in this ledger. DataLens reads the size of each amount.")
+    if ledger.negative_costs:
+        one = len(ledger.negative_costs) == 1
+        found.append(
+            f"{words.listed(ledger.negative_costs)} {'has' if one else 'have'} the opposite sign to the other costs in this ledger. "
+            f"DataLens counts {'it' if one else 'them'} as {'a cost' if one else 'costs'}."
+        )
     return found
 
 
