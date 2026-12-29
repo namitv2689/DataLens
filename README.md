@@ -9,6 +9,7 @@ An interactive data analytics platform: upload a CSV or Excel file and turn it i
 - **Overview**, **Profit and loss**, **Compare** and **Statistics** calculate and chart the figures.
 - **Explain this figure** shows the formula, the data fixes and the ledger entries behind any number.
 - **Report** prepares a management report as a PDF, an Excel file or a CSV file.
+- **The student area** opens from “I’m a student” on the home page. It has its own menu and keeps each student's entries in their account.
 
 A figure that the ledger can't support is shown as “Not available”, with the reason. Nothing is estimated.
 
@@ -16,6 +17,22 @@ A figure that the ledger can't support is shown as “Not available”, with the
 | --- | --- |
 | `frontend/` | The pages people see, in React with Vite |
 | `backend/` | The calculations and storage, in Python with FastAPI and SQLite |
+
+## The student area
+
+A student first enters the money they have now. Every list starts empty, and every figure comes from what they enter.
+
+- **Day by day** (or **Two pockets** with a startup) shows whether the money lasts until the next money that is certain, and the most that can safely move to a startup.
+- **Monthly money** has quick entry (“chai 20”), limits, expected money, bills, subscriptions, costs split with friends, money owed, term costs, emergency money, fees and loans. A bank or UPI statement can be uploaded as a CSV or Excel file.
+- **My startup** first asks whether the student has a startup. “No” removes it from the menu, and **Student settings** at the bottom of the page brings it back. Hiding it never deletes anything. It has products, stock, sales, customer bills, costs, profit, cash, a price test, money put in, and pointers on rules and funding.
+- **Month review** is one page for each month, as a PDF or an Excel file.
+
+How some figures are counted:
+
+- Money that is expected, or owed by a friend or customer, counts only once it has arrived.
+- Without any certain money listed, the days are counted to the end of the month.
+- A monthly startup cost is taken from the startup's cash on its day of each month.
+- “Today” is the date in India.
 
 ## Run it on Windows
 
@@ -102,6 +119,10 @@ In the `backend` folder, run `.venv\Scripts\python users.py "Your name"` and typ
 | The summary written by AI | `backend/ai.py` |
 | The Excel and CSV files | `backend/exports.py` |
 | Accounts, passwords and sign-in | `backend/users.py` |
+| The student area: what each entry holds and how it is checked | `backend/student.py` |
+| The student area: how its figures are calculated | `backend/student_figures.py` |
+| How a bank or UPI statement is read | `backend/statements.py` |
+| The student screens and their forms | `frontend/src/screens/student/`, `frontend/src/parts/student/` and `frontend/src/lib/studentForms.js` |
 | How a file is opened and its header found | `backend/reader.py` |
 | How files and records are saved | `backend/ledgers.py` and `backend/database.py` |
 

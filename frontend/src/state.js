@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useState } from 'react'
-import { get } from './api.js'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { get, getStudent } from './api.js'
 import { groupName } from './lib/format.js'
 import { periodName } from './lib/period.js'
 
@@ -55,4 +55,28 @@ export function useResult(path) {
 export function useFigures() {
   const { ledger, status, query } = useShared()
   return useResult(status === 'ready' ? `/files/${ledger.id}/figures?${query}` : null)
+}
+
+/**
+ * The student area of the signed-in person. `view` is everything the backend worked out, or null while it loads.
+ * run(request) sends one change and shows the result, and throws the problem when it was refused.
+ */
+export function useStudentArea(user, wanted) {
+  const [found, setFound] = useState({ user: null, view: null, problem: '' })
+  const latest = useRef(0)
+  const run = useCallback(
+    async (request) => {
+      const turn = ++latest.current
+      const view = await request
+      if (turn === latest.current) setFound({ user, view, problem: '' })
+      return view
+    },
+    [user],
+  )
+  useEffect(() => {
+    if (!user || !wanted) return
+    run(getStudent()).catch((error) => setFound({ user, view: null, problem: error.message }))
+  }, [user, wanted, run])
+  // Nothing of one person is ever shown to the next.
+  return found.user === user ? { ...found, run } : { view: null, problem: '', run }
 }

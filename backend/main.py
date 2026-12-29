@@ -6,13 +6,14 @@ DATALENS_SIGNUP    "off" stops new accounts once the first one exists
 ANTHROPIC_API_KEY  switches on summaries written by AI
 """
 
+import datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
 import accounts
 import ai
@@ -23,6 +24,9 @@ import ledgers
 import observations
 import quality
 import questions
+import statements
+import student
+import student_exports
 import users
 from reader import LARGEST_FILE, FileProblem
 
@@ -179,6 +183,11 @@ def signed_out(request, problem):
 @app.exception_handler(FileProblem)
 def file_problem(request, problem):
     return JSONResponse({"detail": str(problem)}, status_code=422)
+
+
+@app.exception_handler(student.NotThere)
+def entry_not_found(request, problem):
+    return JSONResponse({"detail": "This entry is no longer in DataLens."}, status_code=404)
 
 
 @app.exception_handler(ledgers.NotFound)
@@ -360,6 +369,100 @@ def export(scope: Scope, kind: Literal["csv", "excel"]):
 
 
 app.include_router(file_routes)
+
+
+# ---- The student area. Every change answers with all the figures again. ----
+
+
+Month = Annotated[str | None, Query(pattern=r"^20\d\d-(0[1-9]|1[0-2])$")]
+
+
+@app.get("/api/student")
+def get_student(user: User):
+    return student.view(user["id"])
+
+
+@app.put("/api/student/settings")
+def change_student_settings(changes: dict, user: User):
+    return student.change_settings(user["id"], changes)
+
+
+@app.post("/api/student/entries/{kind}", status_code=201)
+def add_student_entry(kind: str, entry: dict, user: User):
+    return student.add(user["id"], kind, entry)
+
+
+@app.put("/api/student/entries/{kind}/{entry_id}")
+def change_student_entry(kind: str, entry_id: int, entry: dict, user: User):
+    return student.edit(user["id"], kind, entry_id, entry)
+
+
+@app.delete("/api/student/entries/{kind}/{entry_id}")
+def remove_student_entry(kind: str, entry_id: int, user: User):
+    return student.remove(user["id"], kind, entry_id)
+
+
+class Done(BaseModel):
+    amount: float | None = None  # when it differs from what was planned
+    date: datetime.date | None = None
+
+
+@app.post("/api/student/entries/{kind}/{entry_id}/done")
+def finish_student_entry(kind: str, entry_id: int, how: Done, user: User):
+    return student.done(user["id"], kind, entry_id, how.amount, how.date and how.date.isoformat())
+
+
+class Quick(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    category: str | None = None
+    shared_with: list[int] = []
+    date: datetime.date | None = None
+
+
+@app.post("/api/student/quick", status_code=201)
+def add_quick_expense(quick: Quick, user: User):
+    day = quick.date and quick.date.isoformat()
+    return student.quick(user["id"], quick.text, quick.category, quick.shared_with, day)
+
+
+class Move(BaseModel):
+    amount: Annotated[float, Field(allow_inf_nan=False)]  # less than 0 brings money back
+    need: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0
+
+
+@app.post("/api/student/move", status_code=201)
+def move_money(move: Move, user: User):
+    return student.move(user["id"], move.amount, move.need)
+
+
+@app.post("/api/student/statement")
+def read_statement(file: UploadFile, user: User):
+    """Only reads the file. The student then chooses which payments to add."""
+    found = statements.read(file.filename or "", file.file.read(LARGEST_FILE + 1))
+    return {**found, "payments": student.check_statement(user["id"], found["payments"])}
+
+
+class Payments(BaseModel):
+    payments: Annotated[list[dict], Field(min_length=1, max_length=statements.MOST_PAYMENTS)]
+
+
+@app.post("/api/student/statement/add", status_code=201)
+def add_payments(chosen: Payments, user: User):
+    return student.add_statement(user["id"], chosen.payments)
+
+
+@app.get("/api/student/review")
+def get_review(user: User, month: Month = None):
+    return student.review(user["id"], month)
+
+
+@app.get("/api/student/review/excel")
+def export_review(user: User, month: Month = None):
+    found = student.review(user["id"], month)
+    name = f"DataLens-month-review-{found['month']}.xlsx"
+    media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    content = student_exports.as_excel(found)
+    return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ---- The pages, once "npm run build" has made them ----

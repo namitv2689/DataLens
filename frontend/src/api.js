@@ -77,3 +77,31 @@ export const saveAccounts = (id, lines) => send('PUT', `/files/${id}/accounts`, 
 export const askQuestion = (id, query, question) => send('POST', `/files/${id}/questions?${query}`, { question })
 
 export const writeSummary = (id, query) => request(`/files/${id}/ai-summary?${query}`, { method: 'POST' })
+
+// The student area. Every change answers with the whole area again: { settings, entries, living, startup, … }.
+
+export const getStudent = () => request('/student')
+
+export const saveStudentSettings = (changes) => send('PUT', '/student/settings', changes)
+
+export const addEntry = (kind, entry) => send('POST', `/student/entries/${kind}`, entry)
+
+export const saveEntry = (kind, id, entry) => send('PUT', `/student/entries/${kind}/${id}`, entry)
+
+export const removeEntry = (kind, id) => request(`/student/entries/${kind}/${id}`, { method: 'DELETE' })
+
+/** A bill was paid, expected money arrived or a customer paid. */
+export const finishEntry = (kind, id, how = {}) => send('POST', `/student/entries/${kind}/${id}/done`, how)
+
+/** quick: { text: 'chai 20', category, shared_with } */
+export const addQuickExpense = (quick) => send('POST', '/student/quick', quick)
+
+export const moveMoney = (amount, need) => send('POST', '/student/move', { amount, need })
+
+export function readStatement(file) {
+  const body = new FormData()
+  body.append('file', file)
+  return request('/student/statement', { method: 'POST', body })
+}
+
+export const addPayments = (payments) => send('POST', '/student/statement/add', { payments })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { FIGURES, inUse, writeFigure } from '../lib/figures.js'
 import { count, exactRupees, groupName, shortDate } from '../lib/format.js'
 import { periodName, yearBefore } from '../lib/period.js'
@@ -7,6 +7,7 @@ import { queryOf, scopeName, useResult, useShared } from '../state.js'
 import { Button } from './Button.jsx'
 import { Change } from './Change.jsx'
 import { Value } from './Empty.jsx'
+import { SidePanel } from './SidePanel.jsx'
 
 /** Slides in beside any screen and shows what is behind one figure: its formula, fixes and entries. */
 export function ExplainPanel({ figure, part, onClose }) {
@@ -14,8 +15,6 @@ export function ExplainPanel({ figure, part, onClose }) {
   const scope = { ...chosen, ...part }
   const query = queryOf(scope)
   const [{ page, of }, setPage] = useState({ page: 1, of: '' })
-  const closeButton = useRef(null)
-  const panel = useRef(null)
   const about = `${figure}?${query}`
   const { data, problem, loading } = useResult(
     ledger && `/files/${ledger.id}/explain/${about}&page=${of === about ? page : 1}`,
@@ -24,17 +23,6 @@ export function ExplainPanel({ figure, part, onClose }) {
   const result = data?.figure === figure ? data : null
   const { name, meaning, steps } = FIGURES[figure]
 
-  useEffect(() => {
-    closeButton.current.focus({ preventScroll: true })
-    panel.current.scrollTop = 0
-  }, [figure])
-
-  useEffect(() => {
-    const onKey = (event) => event.key === 'Escape' && onClose()
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const value = result?.now[figure]
   const lines = inUse(
     steps.map((step) => ({ ...step, id: step.figure, optional: step.figure === 'other' })),
@@ -42,14 +30,7 @@ export function ExplainPanel({ figure, part, onClose }) {
   )
 
   return (
-    <aside className="explain" aria-labelledby="explain-title" ref={panel}>
-      <div className="explain-head">
-        <span className="muted">Explain this figure</span>
-        <button type="button" className="button line" ref={closeButton} onClick={onClose}>
-          Close
-        </button>
-      </div>
-      <h2 id="explain-title">{name}</h2>
+    <SidePanel label="Explain this figure" title={name} about={figure} onClose={onClose}>
       <div className={`figure ${value < 0 ? 'loss' : ''}`} aria-busy={loading}>
         <Value>{writeFigure(figure, value)}</Value>
       </div>
@@ -180,7 +161,7 @@ export function ExplainPanel({ figure, part, onClose }) {
           Import a ledger
         </Button>
       )}
-    </aside>
+    </SidePanel>
   )
 }
 
