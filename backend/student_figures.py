@@ -150,7 +150,8 @@ def _living(book, until, dues):
     kept = {
         "bills": _total(due for due in dues if due["kind"] != "debt"),
         "debts": _total(due for due in dues if due["kind"] == "debt"),
-        "term": _total(book.open("term"), lambda entry: entry["saved"]),
+        # A term cost due before the next money has to be paid in full. For a later one, only the savings stay.
+        "term": _total(book.open("term"), lambda one: one["amount"] if one["date"] < until["date"] else one["saved"]),
         "emergency": book.settings["emergency"],
     }
     free = round(table["left"] - sum(kept.values()), 2)

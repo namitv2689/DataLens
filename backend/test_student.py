@@ -415,3 +415,16 @@ def test_a_summary_sheet_before_the_payments():
         sheet.append(row)
     book.save(out)
     assert len(statements.read("a.xlsx", out.getvalue())["payments"]) == 2
+
+
+def test_a_term_cost_due_before_the_next_money_counts_in_full(client):
+    settings(client, start={"amount": 5000, "date": "2027-01-01"})
+    trip = add(client, "term", name="Trip home", amount=3000, saved=500, date="2027-01-31")
+    living = see(client)["living"]
+    assert (living["term"], living["free"]) == (3000, 2000)
+    # Due on the day the next money comes, so only the savings stay
+    ok(client.put(f"/api/student/entries/term/{trip}", json={"date": "2027-02-01"}))
+    living = see(client)["living"]
+    assert (living["term"], living["free"]) == (500, 4500)
+    ok(client.put(f"/api/student/entries/term/{trip}", json={"date": "2027-01-09"}))  # overdue
+    assert see(client)["living"]["free"] == 2000
