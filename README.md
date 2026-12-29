@@ -55,7 +55,7 @@ The app needs two Command Prompt windows, and both stay open while you use it.
 1. `cd %USERPROFILE%\datalens\frontend`
 2. `npm run dev`
 
-Open http://localhost:5173 and create your account. The first account also takes over any files that were uploaded before accounts existed. To check that the backend and database are connected, open **System check** at the bottom of any page. Press Ctrl+C in each window to stop.
+Open http://localhost:5173 and press **Create an account**. The first account also takes over any files that were uploaded before accounts existed. To check that the backend and database are connected, open **System check** at the bottom of any page. Press Ctrl+C in each window to stop.
 
 To see every screen filled in, upload `samples/two-year-ledger.csv` on **Data import** and select **Confirm columns**.
 
@@ -97,7 +97,8 @@ In the `backend` folder, run `.venv\Scripts\python users.py "Your name"` and typ
 | Which account belongs to which line, such as “Shop rent” to Rent | `backend/accounts.py` |
 | How revenue, costs, profit, growth and ROI are calculated | `backend/figures.py` |
 | What each figure means, and the formula shown for it | `frontend/src/lib/figures.js` |
-| The observations and the answers to questions | `backend/observations.py` |
+| The observations | `backend/observations.py` |
+| The answers in “Ask your ledger”, which use fixed rules and no AI | `backend/questions.py` |
 | The summary written by AI | `backend/ai.py` |
 | The Excel and CSV files | `backend/exports.py` |
 | Accounts, passwords and sign-in | `backend/users.py` |

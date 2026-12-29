@@ -280,12 +280,68 @@ def revenue_now(sums, segment, region):
         ("How much did we spend on marketing?", "Marketing isn’t available"),
         ("profit in January 2030", "no entries for Jan 2030"),
         ("What's the weather?", "I can answer questions such as"),
+        ("Which region has the highest costs?", "North had the highest total expenses, at ₹1,78,000"),
+        ("Which region has the lowest cost of goods?", "South had the lowest cost of goods sold, at ₹20,000"),
+        ("Compare North and South sales", "Revenue: North ₹2,25,000 and South ₹50,000. North is higher than South by ₹1,75,000 (350.0%)."),
+        ("April vs May profit", "Net profit: Apr 2026 ₹72,000 and May 2026 ₹5,000. Apr 2026 is higher than May 2026 by ₹67,000"),
+        ("Sales by segment", "Retail: ₹2,25,000 Online: ₹50,000"),
+        ("Did salaries grow in April?", "Salaries for Apr 2026 were ₹25,000. They rose by ₹5,000 (25.0%)"),
+        ("What was the gross margin?", "Gross profit margin for FY 2026-27 was 56.4%"),
+        ("What if rent rises by ₹7,000?", "net profit would be ₹70,000 instead of ₹77,000"),
+        ("What if I halve salaries?", "net profit would be ₹1,04,500 instead of ₹77,000"),
+        ("What if salaries fall 10% and rent rises 5%?", "one change at a time"),
+        ("What if salaries fall 200%?", "can’t fall by that much"),
+        ("How can I increase profit?", "The largest costs were cost of goods sold (₹1,20,000, 60.6% of costs)"),
+        ("Should I hire more staff?", "That is 20.0% of revenue"),
+        ("Will revenue grow next year?", "There isn’t enough data for a projection"),
+        ("What will sales be in 2040?", "Anything further would be a guess"),
+        ("How is my business doing?", "can’t judge the business as a whole"),
     ],
 )
 def test_questions(client, ledger, question, expected):
-    answer = client.post(f"{ledger}/questions", params=YEAR, json={"question": question})
-    assert answer.status_code == 200
-    assert expected in answer.json()["text"]
+    assert expected in said(ask(client, ledger, question))
+
+
+def ask(client, ledger, question, **scope):
+    answer = client.post(f"{ledger}/questions", params={**YEAR, **scope}, json={"question": question})
+    assert answer.status_code == 200, answer.json()
+    return answer.json()
+
+
+def said(answer):
+    return " ".join([answer["text"], *answer["points"]])
+
+
+def test_answers_say_what_they_rest_on(client, ledger):
+    notes = " ".join(ask(client, ledger, "What was revenue?", region="North")["notes"])
+    assert "Covers FY 2026-27, all segments, region North (a filter is on)." in notes
+    assert "Counts Sales and Sales returns as revenue." in notes
+    assert "a filter is on" not in " ".join(ask(client, ledger, "North sales?")["notes"])
+    assert "don’t prove" in " ".join(ask(client, ledger, "Why did profit change in April?")["notes"])
+    winner = ask(client, ledger, "Which region has the highest costs?", region="South")
+    assert winner["scope"]["region"] == "North"  # "Explain this figure" opens the figure in the answer
+
+
+def test_only_answers_about_the_future_are_marked(client, ledger):
+    assert ask(client, ledger, "What if salaries fall 10%?")["future"] is True
+    for question in ("What was revenue in April?", "Why did profit change?", "How can I increase profit?"):
+        assert ask(client, ledger, question)["future"] is False
+
+
+def test_projections_repeat_last_years_change(client):
+    # Sales go from 1,000 to 1,100 a month and rent from 500 to 600, so +10% and +20%.
+    rows = ["Date,Segment,Region,Account,Amount"]
+    for year, sales, rent in ((2024, 1000, 500), (2025, 1100, 600)):
+        for m in range(12):
+            date = f"05-{(m + 3) % 12 + 1:02d}-{year + (m > 8)}"
+            rows += [f"{date},Retail,North,Sales,{sales}", f"{date},Retail,North,Rent,{rent}"]
+    url = open_ledger(client, "\n".join(rows))
+    scope = {"start": APRIL - 12, "months": 12}
+    year = ask(client, url, "Will revenue grow next year?", **scope)
+    assert year["future"] is True
+    assert "revenue for FY 2026-27 would be about ₹14,520" in year["text"]  # 13,200 × 1.1
+    assert "₹1,210" in ask(client, url, "What will sales be in June 2026?", **scope)["text"]
+    assert "Apr 2026 would be about ₹490" in ask(client, url, "Forecast profit for next month", **scope)["text"]  # 1,210 − 720
 
 
 def test_observations_use_the_calculated_figures(client, ledger):

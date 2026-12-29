@@ -1,13 +1,14 @@
 import { useState } from 'react'
+import { Navigate } from 'react-router'
 import { signIn, signUp } from '../api.js'
 import { useShared } from '../state.js'
 
 const SHORTEST_PASSWORD = 10
 
 /** Stands in for any screen that needs an account, and opens that screen after signing in. */
-export default function SignIn() {
+export default function SignIn({ startCreating = false }) {
   const { session, enter } = useShared()
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(startCreating && Boolean(session.signup))
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [problem, setProblem] = useState(session.problem ?? '')
@@ -27,7 +28,7 @@ export default function SignIn() {
 
   return (
     <div className="screen sign-in">
-      <title>Sign in | DataLens</title>
+      <title>{`${creating ? 'Create account' : 'Sign in'} | DataLens`}</title>
       <h1>{creating ? 'Create your account' : 'Sign in'}</h1>
       <p className="muted">Your files and figures are visible only to you.</p>
       <form className="panel" onSubmit={submit}>
@@ -84,4 +85,11 @@ export default function SignIn() {
       </form>
     </div>
   )
+}
+
+/** The same form at its own address, for the buttons on the welcome page. */
+export function SignInPage({ creating }) {
+  const { session } = useShared()
+  if (!session) return null
+  return session.user ? <Navigate to="/overview" replace /> : <SignIn startCreating={creating} />
 }

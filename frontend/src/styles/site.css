@@ -51,6 +51,8 @@ footer a { display: flex; align-items: center; min-height: 44px; }
 .hero h1, .screen-head h1 { padding-bottom: 0.1em; font-weight: 600; letter-spacing: -0.035em; background: var(--silver-text); background-clip: text; -webkit-background-clip: text; color: transparent; text-wrap: balance; }
 .hero h1 { max-width: 10.5em; margin: clamp(40px, 10vh, 110px) auto 22px; font-size: clamp(40px, 6.1cqw, 88px); line-height: 1.02; }
 .hero p { max-width: 36em; margin: 0 auto 30px; color: var(--muted); font-size: 18px; text-wrap: balance; }
+.hero-actions { min-height: 52px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.hero-actions .button { min-height: 52px; padding: 0 34px; }
 .hero + .screen { padding-top: clamp(40px, 8vh, 84px); }
 .screen { padding-block: 16px 20px; }
 .screen-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 30px; padding: clamp(20px, 4cqw, 44px) 0 26px; }
@@ -185,6 +187,11 @@ input[type='checkbox'], input[type='radio'] { flex: none; width: 20px; height: 2
 /* Ask bar */
 .ask { display: flex; flex-direction: column; flex: 1; }
 .reply { flex: 1; margin: 8px 0 12px; color: var(--text); line-height: 1.5; }
+.reply ul { margin: 8px 0; font-size: 15px; padding-left: 18px; list-style: disc; }
+.reply li + li { margin-top: 5px; }
+.small-print, .small-print p { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.small-print p + p { margin-top: 4px; }
+.reply .small-print { margin-top: 6px; }
 .examples { display: grid; gap: 6px; margin-bottom: 10px; }
 .examples button { min-height: 44px; padding: 0 12px; border: 1px solid var(--rule); border-radius: var(--round-field); color: var(--text); font-size: 15px; }
 .examples button:hover { border-color: var(--edge-strong); }
