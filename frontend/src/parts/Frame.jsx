@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { getFiles, getLedger, getSession } from '../api.js'
 import { currentYear, wholeYear } from '../lib/period.js'
+import { studentMenu } from '../lib/student.js'
 import { GROUPS } from '../screens.js'
 import SignIn from '../screens/SignIn.jsx'
-import { SharedState, queryOf } from '../state.js'
+import { SharedState, queryOf, useStudentArea } from '../state.js'
 import { ExplainPanel } from './ExplainPanel.jsx'
+import { StudentPanel } from './student/StudentPanel.jsx'
 
 const OPEN_TO_ALL = ['/', '/sign-in', '/create-account', '/system-check']
 const EVERYTHING = { period: null, segment: null, region: null }
@@ -58,6 +60,8 @@ export function Frame() {
   }, [])
 
   const user = session?.user
+  const forStudents = pathname === '/student' || pathname.startsWith('/student/')
+  const student = useStudentArea(user, forStudents || pathname === '/')
   useEffect(() => {
     getSession().then(setSession, (error) => setSession({ user: null, problem: error.message }))
     const signedOut = () => setSession((old) => ({ ...old, user: null }))
@@ -84,9 +88,10 @@ export function Frame() {
   const choose = (part) => setChosen((old) => ({ ...old, ...part }))
 
   /** `part` narrows the panel to a month, segment or region, whatever the filters say. */
-  const openFigure = (figure, part) => {
+  const openFigure = (figure, part) => openPanel({ figure, part })
+  const openPanel = (what) => {
     if (!open) openedFrom.current = document.activeElement
-    setOpen({ figure, part })
+    setOpen(what)
   }
   const closeFigure = useCallback(() => {
     setOpen(null)
@@ -109,6 +114,9 @@ export function Frame() {
     setRegion: (region) => choose({ region }),
     resetFilters: () => setChosen(EVERYTHING),
     openFigure,
+    student,
+    /** what: { figure } such as "left", or { sale } for a customer's bill */
+    openStudent: (what) => openPanel({ student: what }),
   }
 
   const locked = !user && !OPEN_TO_ALL.includes(pathname)
@@ -127,6 +135,7 @@ export function Frame() {
                 <path d="M19 19l6 6M8 14.5v-2M12 14.5v-6M16 14.5v-4" />
               </svg>
               DataLens
+              {forStudents && <span className="logo-area">Students</span>}
             </Link>
             <button
               type="button"
@@ -138,7 +147,21 @@ export function Frame() {
               Menu
             </button>
             <nav id="menu" aria-label="Main" className={menuOpen ? 'open' : ''}>
-              {GROUPS.map((group) => (
+              {forStudents && (
+                <div>
+                  <p>Student area</p>
+                  {user &&
+                    studentMenu(student.view?.settings.startup ?? null).map(({ path, name }) => (
+                      <NavLink key={path} to={path} onClick={() => setMenuOpen(false)}>
+                        {name}
+                      </NavLink>
+                    ))}
+                  <NavLink to="/" onClick={() => setMenuOpen(false)}>
+                    Back to home
+                  </NavLink>
+                </div>
+              )}
+              {!forStudents && GROUPS.map((group) => (
                 <div key={group.name}>
                   <p>{group.name}</p>
                   {group.screens.map(({ path, name }) => (
@@ -148,6 +171,14 @@ export function Frame() {
                   ))}
                 </div>
               ))}
+              {!forStudents && (
+                <div>
+                  <p>For students</p>
+                  <NavLink to="/student" onClick={() => setMenuOpen(false)}>
+                    Students
+                  </NavLink>
+                </div>
+              )}
             </nav>
           </div>
         </header>
@@ -156,13 +187,15 @@ export function Frame() {
         </main>
         <footer>
           <span className="footer-links">
+            {user && forStudents && <Link to="/student/settings">Student settings</Link>}
             {user && <Link to="/account">{`Account: ${user}`}</Link>}
             <Link to="/system-check">System check</Link>
           </span>
           <span>Amounts in Indian rupees. ₹1 lakh = ₹1,00,000. Financial year: April to March.</span>
         </footer>
       </div>
-      {open && user && <ExplainPanel figure={open.figure} part={open.part} onClose={closeFigure} />}
+      {open?.student && user && student.view && <StudentPanel {...open.student} onClose={closeFigure} />}
+      {open?.figure && user && <ExplainPanel figure={open.figure} part={open.part} onClose={closeFigure} />}
       <ScrollRestoration />
     </SharedState>
   )

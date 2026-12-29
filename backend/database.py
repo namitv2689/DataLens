@@ -133,6 +133,26 @@ def create_tables():
             )
             """
         )
+        # The student area. "details" is JSON in the form that student.py checks before saving.
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS student_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users (id),
+                kind TEXT NOT NULL,                   -- such as "expense" or "sale"
+                details TEXT NOT NULL
+            )
+            """
+        )
+        db.execute("CREATE INDEX IF NOT EXISTS entries_of_student ON student_entries (user_id, kind)")
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS student_settings (
+                user_id INTEGER PRIMARY KEY REFERENCES users (id),
+                details TEXT NOT NULL
+            )
+            """
+        )
         # NULL until the first account is made, which then takes over the files already here.
         _add_column(db, "files", "user_id", "INTEGER REFERENCES users (id)")
         _add_column(db, "test_records", "user_id", "INTEGER REFERENCES users (id)")

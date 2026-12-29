@@ -96,11 +96,13 @@ def test_deleting_an_account_deletes_all_its_data(client, tmp_path):
     client.post(f"/api/files/{file['id']}/fixes", json={"problem": "missing", "action": "keep"})
     client.put(f"/api/files/{file['id']}/accounts", json={"Rent": "rent"})
     client.post("/api/test-records", json={"note": "x"})
+    client.post("/api/student/entries/friend", json={"name": "Kabir"})
+    client.put("/api/student/settings", json={"startup": True})
     assert client.post("/api/account/delete", json={"password": "wrong"}).status_code == 422
     assert client.post("/api/account/delete", json={"password": PASSWORD}).status_code == 204
     with connect() as db:
         tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%'")]
-        assert len(tables) == 8
+        assert len(tables) == 10
         assert {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables} == dict.fromkeys(tables, 0)
     assert list((tmp_path / "uploads").iterdir()) == []
 

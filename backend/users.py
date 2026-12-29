@@ -147,12 +147,14 @@ def _set_password(user_id, password):
 
 
 def delete_account(user, password):
-    """Deletes the account with every file, record and fix that belongs to it."""
+    """Deletes the account with every file, record, fix and student entry that belongs to it."""
     _check_password(user["name"], password)
     for file in ledgers.list_all(user["id"]):
         ledgers.delete(file["id"])
     with connect() as db:
         db.execute("DELETE FROM test_records WHERE user_id = ?", (user["id"],))
+        db.execute("DELETE FROM student_entries WHERE user_id = ?", (user["id"],))
+        db.execute("DELETE FROM student_settings WHERE user_id = ?", (user["id"],))
         db.execute("DELETE FROM sessions WHERE user_id = ?", (user["id"],))
         db.execute("DELETE FROM users WHERE id = ?", (user["id"],))
 

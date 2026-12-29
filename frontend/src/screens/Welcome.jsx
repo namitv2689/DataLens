@@ -5,7 +5,8 @@ import { GROUPS } from '../screens.js'
 import { useShared } from '../state.js'
 
 export default function Welcome() {
-  const { session } = useShared()
+  const { session, student } = useShared()
+  const noStartup = student.view?.settings.startup === false
   return (
     <>
       <title>DataLens</title>
@@ -28,10 +29,34 @@ export default function Welcome() {
               Sign in
             </Button>
           )}
+          <Button to="/student">I’m a student</Button>
         </div>
       </div>
       <div className="screen">
         <div className="shell">
+          <Link to="/student" className="for-students">
+            <div>
+              <h2>For students</h2>
+              <p>
+                {noStartup
+                  ? 'Make your monthly money last, and see what you can safely spend each day.'
+                  : 'Make your monthly money last, and find out how much of it a startup could safely have.'}
+              </p>
+              <span className="button">Open the student area</span>
+            </div>
+            <div className="two-pockets" aria-hidden="true">
+              <p>
+                <span>Living money</span>Rent, food, travel
+              </p>
+              <svg viewBox="0 0 28 28" width="34" height="34">
+                <path d={noStartup ? 'M4 14h20l-6-6M24 14l-6 6' : 'M4 10h20l-5-5M24 18H4l5 5'} />
+              </svg>
+              <p>
+                <span>{noStartup ? 'Each day' : 'Startup money'}</span>
+                {noStartup ? 'What is safe to spend' : 'Stock, sales, profit'}
+              </p>
+            </div>
+          </Link>
           <PanelGrid>
             {GROUPS.flatMap((group) =>
               group.screens.map((screen) => (

@@ -93,7 +93,7 @@ export default function Account() {
         </Panel>
         <Panel
           title="Delete account"
-          note="This removes your account, every file you uploaded and every treatment. It can’t be undone."
+          note="This removes your account, every file you uploaded, every treatment and everything in the student area. It can’t be undone."
         >
           <PasswordForm
             fields={[{ name: 'Password', kind: 'current-password' }]}
