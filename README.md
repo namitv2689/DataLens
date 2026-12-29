@@ -97,7 +97,8 @@ In the `backend` folder, run `.venv\Scripts\python users.py "Your name"` and typ
 | Which account belongs to which line, such as “Shop rent” to Rent | `backend/accounts.py` |
 | How revenue, costs, profit, growth and ROI are calculated | `backend/figures.py` |
 | What each figure means, and the formula shown for it | `frontend/src/lib/figures.js` |
-| The observations and the answers to questions | `backend/observations.py` |
+| The observations | `backend/observations.py` |
+| The answers in “Ask your ledger”, which use fixed rules and no AI | `backend/questions.py` |
 | The summary written by AI | `backend/ai.py` |
 | The Excel and CSV files | `backend/exports.py` |
 | Accounts, passwords and sign-in | `backend/users.py` |

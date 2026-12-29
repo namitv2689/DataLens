@@ -22,6 +22,7 @@ import figures
 import ledgers
 import observations
 import quality
+import questions
 import users
 from reader import LARGEST_FILE, FileProblem
 
@@ -339,7 +340,7 @@ class Question(BaseModel):
 
 @file_routes.post("/questions")
 def ask(scope: Scope, asked: Question):
-    return observations.answer(scope, asked.question)
+    return questions.answer(scope, asked.question)
 
 
 @file_routes.post("/ai-summary")

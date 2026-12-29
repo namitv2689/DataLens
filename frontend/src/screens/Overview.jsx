@@ -30,6 +30,9 @@ const MORE_FIGURES = [
   ['roi', 'Net profit as a share of invested capital'],
 ]
 
+/** Stands beside every figure that hasn't happened. */
+const Hypothetical = () => <p className="small-print">Answers about the future are purely hypothetical.</p>
+
 function TestAChange({ now }) {
   const { ledger } = useShared()
   const [account, setAccount] = useState('salaries')
@@ -65,6 +68,7 @@ function TestAChange({ now }) {
             ? 'The same as now. Other amounts stay as they are.'
             : `${rupees(Math.abs(move))} ${move > 0 ? 'more' : 'less'} than now. Other amounts stay as they are.`)}
         {now && result === null && 'There are no such entries in this period.'}
+        {result !== null && <Hypothetical />}
       </div>
     </Panel>
   )
@@ -137,10 +141,18 @@ export default function Overview() {
 
   async function answer(question) {
     if (!ledger) return 'There is no ledger to answer from yet. Import one, then ask again.'
-    const { text, scope: about } = await askQuestion(ledger.id, query, question)
+    const { text, points, notes, future, scope: about } = await askQuestion(ledger.id, query, question)
     return (
       <>
-        {text}{' '}
+        <p>{text}</p>
+        {future && <Hypothetical />}
+        {points.length > 0 && (
+          <ul>
+            {points.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+        )}
         {about && (
           <ExplainButton
             figure={about.figure}
@@ -151,8 +163,15 @@ export default function Overview() {
             }}
             className="link"
           >
-            Explain this figure
+            {future ? 'Explain the figure this starts from' : 'Explain this figure'}
           </ExplainButton>
+        )}
+        {notes.length > 0 && (
+          <div className="small-print">
+            {notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </div>
         )}
       </>
     )
@@ -202,7 +221,7 @@ export default function Overview() {
             <AskBar
               key={ledger?.id}
               examples={QUESTIONS}
-              hint="Ask about a month, segment, region or cost."
+              hint="Ask about a month, segment, region or cost, compare two of them, or ask about next year."
               answer={answer}
             />
           </Panel>
