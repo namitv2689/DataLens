@@ -1,7 +1,7 @@
 """The Data quality screen: finds problems, saves the decisions about them and undoes them.
 
 The rows read from the file are never changed. clean_rows() works out the corrected rows by
-applying each saved decision to them, so later calculations should start from clean_rows().
+applying each saved decision to them. figures.py starts from the same rows.
 """
 
 import json
@@ -32,6 +32,9 @@ DATE_FORMATS = {
     "YYYY/MM/DD": r"\d{4}/\d\d/\d\d",
     "DD-MM-YYYY": f"{DAY}-{MONTH}-\\d{{4}}",
     "DD/MM/YYYY": f"{DAY}/{MONTH}/\\d{{4}}",
+    "DD.MM.YYYY": f"{DAY}\\.{MONTH}\\.\\d{{4}}",
+    "DD-MM-YY": f"{DAY}[-/.]{MONTH}[-/.]\\d\\d",
+    "DD-MMM-YYYY": f"{DAY}[- ][A-Za-z]{{3,9}}[- ]\\d{{4}}",
 }
 
 
@@ -42,7 +45,7 @@ def _date_format(text):
     return None
 
 
-def _apply_fixes(db, file):
+def apply_fixes(db, file):
     """Every row of the file after the decisions so far.
 
     "texts" is what each field says, and "values" is what DataLens reads from it.
@@ -57,21 +60,21 @@ def _apply_fixes(db, file):
             "row_number": row["row_number"],
             "cells": cells,
             "texts": {field: cells[i] for field, i in matches.items()},
-            # The date is read again here in case read_date was written after the columns were matched.
-            "values": {field: row[field] for field in matches}
-            | {"date": row["date"] or matching.to_date(cells[matches["date"]])},
+            "values": {field: row[field] for field in matches},
             "left_out": False,
             "kept": set(),
+            "fixes": [],
         }
     for cell in db.execute(
         """
-        SELECT problem, action, row_id, field, new_value
+        SELECT fix_id, problem, action, row_id, field, new_value
         FROM fixes JOIN fixed_cells ON fix_id = fixes.id
         WHERE file_id = ? AND undone_at IS NULL ORDER BY fixes.id
         """,
         (file["id"],),
     ):
         row, field, new = rows[cell["row_id"]], cell["field"], cell["new_value"]
+        row["fixes"].append(cell["fix_id"])
         if cell["action"] == "leave_out":
             row["left_out"] = True
         elif cell["action"] == "keep":
@@ -90,10 +93,10 @@ def clean_rows(file_id):
         file = find(db, file_id)
         if not file["matches"]:
             return []
-        return [row for row in _apply_fixes(db, file) if not row["left_out"]]
+        return [row for row in apply_fixes(db, file) if not row["left_out"]]
 
 
-def _find_cells(rows, usual_format, dates_ready):
+def _find_cells(rows, usual_format):
     """Looks for every problem. Returns {problem: [(row, field, note)]}."""
     found = {problem: [] for problem in ACTIONS}
 
@@ -101,9 +104,7 @@ def _find_cells(rows, usual_format, dates_ready):
         for field, text in row["texts"].items():
             if not text:
                 found["missing"].append((row, field, None))
-            elif row["values"][field] is None and (
-                field == "amount" or dates_ready or not _date_format(text)
-            ):
+            elif row["values"][field] is None:
                 found["unreadable"].append((row, field, None))
 
     # Repeated rows always share a date and an amount. Comparing only those is much faster.
@@ -151,13 +152,13 @@ def _look(db, file_id):
     file = find(db, file_id)
     if not file["matches"]:
         raise FileProblem("Confirm the columns of this file on Data import first.")
-    rows = _apply_fixes(db, file)
+    rows = apply_fixes(db, file)
     used = [row for row in rows if not row["left_out"]]
     # The usual format is the file's own, so that it stays the same whatever is fixed.
     date = json.loads(file["matches"])["date"]
     formats = _count_formats(row["cells"][date] for row in rows)
     usual_format = formats.most_common(1)[0][0] if formats else None
-    return file, rows, used, _find_cells(used, usual_format, matching.dates_are_ready())
+    return file, rows, used, _find_cells(used, usual_format)
 
 
 def _can_convert(cells):
@@ -182,10 +183,6 @@ def overview(file_id):
         "missing": missing,
         "date_formats": _count_formats(text["date"] for text in texts),
         "can_convert": _can_convert(found["date_formats"]),
-        # Dates that look right but can't be used yet, because read_date isn't written.
-        "unread_dates": 0
-        if matching.dates_are_ready()
-        else sum(row["values"]["date"] is None and bool(_date_format(row["texts"]["date"])) for row in used),
         "fixes": fixes,
     }
 
@@ -296,7 +293,7 @@ def fix(file_id, problem, action, cells=None, value=None):
                 raise FileProblem("Correct one column at a time.")
             value = _read_correction(fields.pop(), value)
         if action == "convert" and not _can_convert(chosen):
-            raise FileProblem("These dates can’t be converted until read_date in backend/dates.py is written.")
+            raise FileProblem("Some of these dates don’t exist, such as 31-02-2026. Correct them first.")
 
         fix_id = db.execute(
             "INSERT INTO fixes (file_id, problem, action) VALUES (?, ?, ?)", (file_id, problem, action)

@@ -23,24 +23,13 @@ USUAL_NAMES = {
 NOT_THE_FIELD = {"id", "no", "number", "code", "type"}
 
 
-def dates_are_ready():
-    """False until read_date in dates.py is written."""
-    try:
-        read_date("27-12-2026")
-    except NotImplementedError:
-        return False
-    except (ValueError, IndexError):
-        pass
-    return True
-
-
 def to_date(text):
     """The date as '2026-12-27', or None. Excel's own dates already arrive in that form."""
     iso = re.fullmatch(r"(\d{4})([-/])(\d\d)\2(\d\d)( \d\d:\d\d:\d\d)?", text)
     try:
         found = f"{iso[1]}-{iso[3]}-{iso[4]}" if iso else read_date(text)
         return date.fromisoformat(found).isoformat() if found else None
-    except (NotImplementedError, ValueError, IndexError):
+    except ValueError:  # such as 30-02-2026
         return None
 
 
@@ -51,12 +40,9 @@ def to_amount(text):
 
 
 def kind_of(values):
-    """"date", "amount", "category" or "text", or None until guess_kind is written."""
+    """"date", "amount", "category" or "text"."""
     values = [value for value in values if value]
-    try:
-        kind = guess_kind(values)
-    except NotImplementedError:
-        return None
+    kind = guess_kind(values)
     if kind == "text" and len(set(values)) <= min(20, len(values) / 2):
         return "category"
     return kind
@@ -90,7 +76,7 @@ def suggest(names, kinds):
     return suggested
 
 
-def read_row(cells, matches, dates_ready):
+def read_row(cells, matches):
     """Reads one row. "problems" lists the columns whose cell is missing or can't be read."""
     values = {field: cells[i] or None for field, i in matches.items()}
     problems = []
@@ -103,6 +89,6 @@ def read_row(cells, matches, dates_ready):
                 problems.append(i)
         elif field == "date":
             values["date"] = to_date(cells[i])
-            if values["date"] is None and dates_ready:
+            if values["date"] is None:
                 problems.append(i)
     return {field: values.get(field) for field in FIELDS}, sorted(problems)
