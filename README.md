@@ -30,6 +30,7 @@ A student first enters the money they have now. Every list starts empty, and eve
 How some figures are counted:
 
 - Money that is expected, or owed by a friend or customer, counts only once it has arrived.
+- A term cost due before the next certain money is set aside in full. For a later one, only what is saved for it is.
 - Without any certain money listed, the days are counted to the end of the month.
 - A monthly startup cost is taken from the startup's cash on its day of each month.
 - “Today” is the date in India.

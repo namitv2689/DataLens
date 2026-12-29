@@ -179,7 +179,7 @@ export default function MonthlyMoney() {
           )}
         </Panel>
 
-        <Panel title="Term costs and emergency money" size={10} note="Big costs that don’t come every month. What you have saved is kept aside.">
+        <Panel title="Term costs and emergency money" size={10} note="Big costs that don’t come every month. What you have saved is kept aside, and the full cost once it is due before your next money.">
           <EntryList
             kind="term"
             entries={entries.term}

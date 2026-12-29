@@ -104,7 +104,7 @@ export function explainStudent(id, view, extra) {
     ['Living money', living.left],
     [`Bills and subscriptions before ${day}`, -living.bills],
     ['Money you owe', -living.debts],
-    ['Kept for term costs', -living.term],
+    [`Term costs: in full before ${day}, or what you saved for later`, -living.term],
     ['Emergency money', -living.emergency],
   ]
   const until_ = until.name
