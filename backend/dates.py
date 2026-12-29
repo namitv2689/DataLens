@@ -5,6 +5,11 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 
 def read_date(text):
     """Turn text such as '27-12-2026' into '2026-12-27', or None if it isn't a date."""
+    # Some files write the month first, such as Dec 27, 2026
+    words = text.replace(",", " ").split()
+    if len(words) == 3 and words[0].isalpha() and words[0][:3].lower() in MONTHS:
+        text = f"{words[1]} {words[0]} {words[2]}"
+
     # Every way of separating the parts becomes "-"
     for separator in ["/", ".", " "]:
         text = text.replace(separator, "-")
@@ -57,6 +62,7 @@ if __name__ == "__main__":
     assert read_date("2026-04-05") == "2026-04-05"
     assert read_date("1-Apr-2026") == "2026-04-01"
     assert read_date("27 December 2026") == "2026-12-27"
+    assert read_date("Dec 27, 2026") == "2026-12-27"
     assert read_date("27-13-2026") is None
     assert read_date("27-12") is None
     assert read_date("27-12-12000") is None

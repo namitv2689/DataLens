@@ -378,3 +378,40 @@ def test_students_are_kept_apart_and_deleted_with_the_account(filled):
         with connect() as db:
             assert db.execute("SELECT COUNT(*) FROM student_entries").fetchone()[0] == 1
             assert db.execute("SELECT COUNT(*) FROM student_settings").fetchone()[0] == 0
+
+
+def test_a_subscription_that_was_stopped_owes_nothing_for_those_months(client, monkeypatch):
+    settings(client, start={"amount": 5000, "date": "2027-01-01"})
+    app_ = add(client, "subscription", name="Music app", amount=100, date="2027-01-31")
+    ok(client.put(f"/api/student/entries/subscription/{app_}", json={"active": False}))
+    monkeypatch.setattr(student, "today", lambda: date(2027, 4, 10))
+    found = ok(client.put(f"/api/student/entries/subscription/{app_}", json={"active": True}))
+    assert [(due["due"], due["amount"]) for due in found["dues"]] == [("2027-04-30", 100)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Tran Date,PARTICULARS,DR,CR,BAL\n01-01-2027,Cafe,250.00,,9750\n02-01-2027,Dad,,5000.00,14750\n",
+        "Txn Date,Description,Dr Amount,Cr Amount,Balance\n01/01/2027,Cafe,250.00,,9750 Cr.\n02/01/2027,Dad,,5000.00,14750 Cr.\n",
+        'Date,Transaction Details,Type,Amount\n"Jan 01, 2027",Cafe,DEBIT,₹250\n"Jan 02, 2027",Dad,CREDIT,"₹5,000"\n',
+        "Date,Description,Amount\n01/01/2027,Cafe,250.00Dr\n02/01/2027,Dad,5000.00Cr\n",
+        "Date,Transaction Remarks,Amount\n01/01/2027,Cafe,-250\n02/01/2027,Dad,5000\n",
+        "Date,Description,Amount\n01/01/2027,Cafe,− ₹250\n02/01/2027,Dad,+ ₹5000\n",
+    ],
+)
+def test_more_layouts_of_banks_and_apps(text):
+    found = statements.read("a.csv", text.encode())["payments"]
+    assert [(p["date"], p["name"], p["amount"], p["into"]) for p in found] == [
+        ("2027-01-01", "Cafe", 250, False), ("2027-01-02", "Dad", 5000, True),
+    ]  # fmt: skip
+
+
+def test_a_summary_sheet_before_the_payments():
+    book, out = openpyxl.Workbook(), io.BytesIO()
+    book.active.append(["Total paid", 250])
+    sheet = book.create_sheet("Payments")
+    for row in (["Date", "Details", "Amount"], ["01/01/2027", "Cafe", "-250.00"], ["02/01/2027", "Dad", "+5,000.00"]):
+        sheet.append(row)
+    book.save(out)
+    assert len(statements.read("a.xlsx", out.getvalue())["payments"]) == 2

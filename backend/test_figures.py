@@ -423,3 +423,43 @@ def test_period_names():
              (APRIL + 9, 1): "Jan 2027", (APRIL + 1, 3): "May 2026 to Jul 2026", (APRIL, 24): "Apr 2026 to Mar 2028"}
     assert {period: words.period_name(*period) for period in names} == names
     assert observations._two(-0.001) == "0.00"
+
+
+@pytest.mark.parametrize(
+    "question, expected",
+    [
+        ("Which month had the biggest loss?", "Jun 2025 had the lowest net profit, at ₹4,81,500."),
+        ("In which months did we make a loss?", "No month made a loss in FY 2025-26."),
+        ("What was the average monthly revenue?", "₹40,59,992 a month"),
+        ("What was revenue last quarter?", "Revenue for Q4 FY 2025-26 was ₹1,20,34,900."),
+        ("What was revenue this month?", "Revenue for Mar 2026 was ₹43,21,600."),
+        ("What was profit in the last 3 months?", "Net profit for Q4 FY 2025-26 was ₹20,85,150."),
+        ("What was revenue in the first half?", "Revenue for H1 FY 2025-26 was ₹2,21,14,550."),
+        ("Revenue since June", "Revenue for Jun 2025 to Mar 2026 was ₹4,16,06,050."),
+        ("What if rent rises to ₹50,000?", "were ₹50,000 for the whole of FY 2025-26 instead of ₹17,88,650, net profit would be ₹1,01,75,400"),
+        ("What if rent rises by ₹50,000?", "net profit would be ₹83,86,750 instead of ₹84,36,750."),
+        ("What was revenue excluding North?", "can’t leave something out"),
+        ("What was profit before tax?", "only shows profit after tax"),
+        ("What percentage of revenue is salaries?", "Salaries were 9.5% of revenue"),
+        ("How much money is going to salaries?", "Salaries for FY 2025-26 were ₹46,09,800."),
+        ("Which region had the highest revenue this year?", "North had the highest revenue"),
+        ("Will sales grow in the next 3 months?", "revenue for Q1 FY 2026-27"),
+    ],
+)
+def test_questions_that_were_answered_wrongly(client, question, expected):
+    """The sums were checked against a separate count of the two-year sample."""
+    sample = Path(__file__).parent.parent / "samples" / "two-year-ledger.csv"
+    file = client.post("/api/files", files={"file": (sample.name, sample.read_bytes())}).json()
+    client.put(f"/api/files/{file['id']}/matches", json=file["suggested"])
+    said = client.post(f"/api/files/{file['id']}/questions", json={"question": question}).json()
+    assert expected in said["text"]
+
+
+def test_an_amount_before_a_comma_is_the_same_number():
+    assert ai._numbers("Revenue was ₹12,50,000, up 5.5%.") == {"12,50,000", "5.5"}
+
+
+def test_excel_export_survives_control_characters(client):
+    file = client.post("/api/files", files={"file": ("a.csv", b"Date,Account,Amount\n27-12-2026,Sa\x0bles,500\n")}).json()
+    client.put(f"/api/files/{file['id']}/matches", json=file["suggested"])
+    assert client.get(f"/api/files/{file['id']}/export/excel").status_code == 200

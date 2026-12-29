@@ -43,7 +43,7 @@ def today():
 
 # ---- What each kind of entry holds ----
 
-Money = Annotated[float, Field(gt=0, le=100_000_000, allow_inf_nan=False), AfterValidator(lambda v: round(v, 2))]
+Money = Annotated[float, Field(ge=0.01, le=100_000_000, allow_inf_nan=False), AfterValidator(lambda v: round(v, 2))]
 MoneyOrZero = Annotated[float, Field(ge=0, le=100_000_000, allow_inf_nan=False), AfterValidator(lambda v: round(v, 2))]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -213,7 +213,7 @@ BECOMES = {"expected": "income", "bill": "expense", "subscription": "expense", "
 OURS = {"source", "source_date", "done", "day", "name_then", "material_then", "delivery_then", "stocked_then", "number"}
 
 WORDS = {
-    "name": "a name of up to 80 letters", "amount": "an amount above ₹0", "date": "a date", "price": "a price",
+    "name": "a name of up to 80 letters", "amount": "an amount above ₹0, up to ₹10 crore", "date": "a date", "price": "a price",
     "material": "the cost of making one", "delivery": "the cost of sending one", "minutes": "the minutes to make one",
     "quantity": "how many", "rate": "a yearly interest rate, such as 10", "saved": "the amount saved so far",
     "note": "a shorter note", "customer": "a shorter name", "product": "a product", "category": "a category",
@@ -421,7 +421,12 @@ def edit(user_id, kind, entry_id, given):
         old = _find(book, kind, entry_id)
         if kind == "product" and old["stocked"] and given.get("stocked") is False and _is_used(book, kind, entry_id):
             raise FileProblem("This product already has stock or sales. Add a new product instead.")
-        _update(db, {"id": entry_id, **_prepare(book, kind, {**old, **given}, old)})
+        entry = _prepare(book, kind, {**old, **given}, old)
+        if kind == "subscription" and entry["active"] and not old["active"]:
+            # Nothing was due while it was stopped, so it goes on from its next date.
+            while entry["date"] < book.today.isoformat():
+                entry["date"] = student_figures.following(entry, entry["date"])
+        _update(db, {"id": entry_id, **entry})
 
     return _change(user_id, work)
 

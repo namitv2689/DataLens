@@ -3,7 +3,7 @@
 import csv
 import io
 import re
-import zipfile
+from contextlib import contextmanager
 from datetime import date, datetime, time
 
 import openpyxl
@@ -35,15 +35,12 @@ def is_excel(name):
 
 def sheet_names(content):
     """The sheets of an Excel file that have something in them."""
-    book = _open_book(content)
-    try:
+    with _open_book(content) as book:
         return [
             sheet.title
             for sheet in book.worksheets
             if any(any(_text(cell) for cell in row) for row in _sheet_rows(sheet))
         ]
-    finally:
-        book.close()
 
 
 def read_table(name, content, sheet=None):
@@ -52,24 +49,29 @@ def read_table(name, content, sheet=None):
     header_row is None when the file has no header, and the columns are then numbered.
     """
     if is_excel(name):
-        book = _open_book(content)
-        try:
+        with _open_book(content) as book:
             return _table(_sheet_rows(book[sheet]))
-        finally:
-            book.close()
     try:
         return _table(_csv_rows(content))
     except csv.Error:
         raise FileProblem(f"{name} can’t be read as a CSV file.") from None
 
 
+@contextmanager
 def _open_book(content):
+    book = None
     try:
-        return openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-    except (zipfile.BadZipFile, KeyError, ValueError, OSError):
+        book = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        yield book
+    except FileProblem:
+        raise
+    except Exception:  # a damaged file can fail in many ways, some of them only while its rows are read
         raise FileProblem(
             "This Excel file can’t be opened. If it has a password, remove it, then save it again as .xlsx."
         ) from None
+    finally:
+        if book:
+            book.close()
 
 
 def _sheet_rows(sheet):

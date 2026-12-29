@@ -49,7 +49,7 @@ def facts(scope):
 
 
 def _numbers(text):
-    return set(re.findall(r"\d[\d,]*(?:\.\d+)?", text))
+    return set(re.findall(r"\d+(?:,\d+)*(?:\.\d+)?", text))
 
 
 def summarise(scope):

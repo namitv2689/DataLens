@@ -10,10 +10,10 @@ MOST_PAYMENTS = 2_000
 
 # Column names that banks and UPI apps use, the most likely first.
 USUAL = {
-    "date": ["date", "transaction date", "txn date", "value date", "posting date", "date time", "completed on"],
-    "name": ["description", "narration", "particulars", "transaction details", "details", "remarks", "paid to", "to", "merchant", "name", "note"],
-    "out": ["debit", "debit amount", "withdrawal", "withdrawal amt", "withdrawal amount", "withdrawals", "paid out", "money out", "dr"],
-    "into": ["credit", "credit amount", "deposit", "deposit amt", "deposit amount", "deposits", "paid in", "money in", "cr"],
+    "date": ["date", "transaction date", "txn date", "tran date", "value date", "posting date", "date time", "completed on"],
+    "name": ["description", "narration", "particulars", "transaction details", "details", "transaction remarks", "remarks", "paid to", "to", "merchant", "name", "note"],
+    "out": ["debit", "debit amount", "withdrawal", "withdrawal amt", "withdrawal amount", "withdrawals", "paid out", "money out", "dr", "dr amount"],
+    "into": ["credit", "credit amount", "deposit", "deposit amt", "deposit amount", "deposits", "paid in", "money in", "cr", "cr amount"],
     "amount": ["amount", "transaction amount", "amount inr", "amount rs", "value"],
     "type": ["type", "dr cr", "cr dr", "debit credit", "transaction type", "txn type"],
 }  # fmt: skip
@@ -37,37 +37,44 @@ def _columns(names):
 
 
 def _number(text):
-    return to_amount(re.sub(r"(?i)\b(inr|rs|cr|dr)\b\.?|/-", "", text))
+    return to_amount(re.sub(r"(?i)(?<![a-z])(inr|rs|cr|dr)(?![a-z])\.?|/-", "", text))
 
 
-def _date(text):
-    """Statements often add the time, such as "05/01/2027 14:32" or "05 Jan 2027, 2:32 PM"."""
-    text = text.replace(",", " ").strip()
-    text = re.sub(r"[T ]+\d{1,2}:\d\d.*$", "", text)
-    return to_date(text)
+def _open(name, content):
+    """The columns, the rows and where each field is. Some apps put a summary sheet before the payments."""
+    sheets = reader.sheet_names(content) if reader.is_excel(name) else [None]
+    if not sheets:
+        raise FileProblem(f"{name} has no records in it.")
+    for sheet in sheets:
+        try:
+            names, rows, _ = reader.read_table(name, content, sheet)
+        except FileProblem:
+            if len(sheets) == 1:
+                raise
+            continue
+        at = _columns(names)
+        if "date" in at and {"out", "into", "amount"} & at.keys():
+            return rows, at
+    raise FileProblem("This doesn’t look like a statement. It needs a column of dates and a column of amounts.")
 
 
 def read(name, content):
     """Returns the payments, and how many rows were not payments that could be read."""
     reader.check(name, content)
-    sheet = None
-    if reader.is_excel(name):
-        sheets = reader.sheet_names(content)
-        if not sheets:
-            raise FileProblem(f"{name} has no records in it.")
-        sheet = sheets[0]
-    names, rows, _ = reader.read_table(name, content, sheet)
-    at = _columns(names)
-    if "date" not in at or not ({"out", "into", "amount"} & at.keys()):
-        raise FileProblem("This doesn’t look like a statement. It needs a column of dates and a column of amounts.")
+    rows, at = _open(name, content)
+    only_amounts = "amount" in at and "type" not in at and not ({"out", "into"} & at.keys())
+    # Where some amounts have a minus, the others most likely came in. The student is asked to check.
+    signed = only_amounts and any((_number(cells[at["amount"]]) or 0) < 0 for _, cells in rows)
 
     payments, skipped = [], 0
     for _, cells in rows:
-        day = _date(cells[at["date"]])
+        day = to_date(cells[at["date"]].strip())
         amount, into = _amount(cells, at)
         if day is None or not amount:
             skipped += 1
             continue
+        if signed and not re.search(r"(?i)(?<![a-z])dr(?![a-z])", cells[at["amount"]]):
+            into = _number(cells[at["amount"]]) > 0
         said = re.sub(r"\s+", " ", cells[at["name"]]).strip() if "name" in at else ""
         payments.append({"date": day, "name": said[:80] or "Payment", "amount": round(amount, 2), "into": into})
     if not payments:
@@ -75,7 +82,7 @@ def read(name, content):
     if len(payments) > MOST_PAYMENTS:
         raise FileProblem("This statement has more than 2,000 payments. Split it by month.")
     # A plain list of amounts doesn't say which way the money went.
-    unsure = "amount" in at and "type" not in at and not ({"out", "into"} & at.keys()) and all(not p["into"] for p in payments)
+    unsure = only_amounts and not any("+" in cells[at["amount"]] for _, cells in rows) and (signed or all(not p["into"] for p in payments))
     return {"payments": payments, "skipped": skipped, "unsure": unsure}
 
 
@@ -89,11 +96,11 @@ def _amount(cells, at):
         return abs(into), True
     if "amount" not in at:
         return None, False
-    text = cells[at["amount"]]
+    text = cells[at["amount"]].replace("−", "-")
     amount = _number(text.replace("+", ""))
     if not amount:
         return None, False
     said = f"{cells[at['type']] if 'type' in at else ''} {text}".lower()
     signed = amount < 0 or "-" in text
-    came_in = bool(re.search(r"\b(cr|credit|credited|received|deposit)\b", said)) or text.strip().startswith("+")
+    came_in = bool(re.search(r"(?<![a-z])(cr|c|credit|credited|received|deposit)(?![a-z])", said)) or text.strip().startswith("+")
     return abs(amount), came_in and not signed
